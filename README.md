@@ -74,5 +74,4 @@ The included `reports/project-preview.html` is an executed Jupyter HTML preview 
 └── figures/
 ```
 
-## Submission
-Check `git status`, confirm that the final Quarto HTML and source, cleaning notebook, module, README, figures and data/access instructions are present, then commit and push to a public repository. Do not make causal or clinical claims.
+

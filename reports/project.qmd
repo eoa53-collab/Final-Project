@@ -1,6 +1,7 @@
 ---
-title: "Cell-nucleus radius by breast mass diagnosis"
+title: "COMPARING CELL-NUCLEUS RADIUS BETWEEN BENIGN AND MALIGNANT BREAST MASSES"
 subtitle: "STA 556 Final Project"
+author: "Elliot Owusu Addo"
 format:
   html:
     toc: true
@@ -14,11 +15,35 @@ execute:
 
 # 1. Introduction
 
-**Research question:** How much does the mean cell-nucleus radius differ between malignant and benign breast mass samples, and what uncertainty is associated with that difference?
+## 1.1 Background of the Study
 
-The [Breast Cancer Wisconsin (Diagnostic) dataset](https://doi.org/10.24432/C5DW2B) contains measurements computed from digitized images of fine-needle aspirates of breast masses. Each row represents one sample. The primary variable is `radius_mean` (mean distance from the center to the perimeter of a nucleus); `diagnosis` distinguishes malignant and benign samples. The secondary variable, `texture_mean`, describes grayscale variation. Measurement units are not specified in the source documentation, so we use the recorded units. The statistic of interest is the malignant mean minus the benign mean of radius.
+Breast cancer is one of the most common cancers affecting women worldwide. It occurs when abnormal cells in the breast grow uncontrollably, potentially forming tumours that may invade surrounding tissues or spread to other parts of the body. Breast masses can be classified as benign (non-cancerous) or malignant (cancerous), and accurate diagnosis is essential for effective treatment and improved patient outcomes ([World Health Organization](https://www.who.int/news-room/fact-sheets/detail/breast-cancer)). Cellular characteristics such as nuclear size, shape, and texture provide valuable information for distinguishing between malignant and benign breast masses. Statistical analysis of these characteristics helps quantify differences between the two groups and assess the uncertainty associated with observed variations. This study specifically focuses on comparing the mean cell-nucleus radius between malignant and benign breast mass samples.
 
-The data are available through [Kaggle](https://www.kaggle.com/datasets/uciml/breast-cancer-wisconsin-data) or as a [scikit-learn copy of UCI WDBC](https://scikit-learn.org/stable/modules/generated/sklearn.datasets.load_breast_cancer.html). The actual source used for the report is recorded by the cleaning notebook and displayed below. This is an observational comparison, not a diagnostic prediction study.
+## 1.2 Research Question
+
+How much does the mean cell-nucleus radius differ between malignant and benign breast mass samples and what uncertainty is associated with that difference?
+
+## 1.3 Data Description 
+
+This study uses the [Breast Cancer Wisconsin (Diagnostic) dataset](https://archive.ics.uci.edu/dataset/17/breast+cancer+wisconsin+diagnostic), which contains 569 breast mass samples and 30 numerical features derived from digitized images of fine-needle aspirates. The unit of observation is an individual breast mass sample, with each row representing one sample and its corresponding measurements.
+
+The primary variable of interest is `radius_mean`, which represents the mean distance from the centre to the perimeter of a cell nucleus. The grouping variable, `diagnosis`, distinguishes between malignant (M) and benign (B) breast mass samples. The secondary variable, `texture_mean`, which describes the variation in grayscale intensity within the nuclear images.
+
+Since the measurement units are not specified in the original dataset documentation, radius measurements and their corresponding statistical estimates are reported in the original recorded units.
+
+### 1.3.1 Data Source
+
+The Breast Cancer Wisconsin (Diagnostic) dataset originates from the [UCI Machine Learning Repository (DOI: 10.24432/C5DW2B)](https://archive.ics.uci.edu/dataset/17/breast+cancer+wisconsin+diagnostic) and is publicly available through [Kaggle](https://www.kaggle.com/datasets/uciml/breast-cancer-wisconsin-data). Although the data-cleaning notebook supports the Kaggle `data.csv` file, direct downloading from Kaggle was unavailable during the preparation of this report. Consequently, the raw data file included in this study is the unchanged UCI copy distributed with [scikit-learn](https://scikit-learn.org/stable/modules/generated/sklearn.datasets.load_breast_cancer.html).
+
+The scikit-learn version omits the original sample identification numbers and uses numerical labels to represent malignant and benign diagnoses. The notebook is designed to select the Kaggle dataset when available and otherwise use the documented local copy. All statistical results presented in this report were obtained from the UCI copy rather than an independently verified Kaggle download. Further details regarding data accessibility, provenance, and reproducibility are provided in the accompanying README file.
+
+## 1.4 Statistical Focus and Scope of the Study
+
+The primary statistic of interest is the difference between the mean cell-nucleus radius of malignant and benign breast mass samples, expressed as $\bar{x}_{M}-\bar{x}_{B},\text{ where } \bar{x}_{M} \text{ and } \bar{x}_{B}$ represent the sample means of `radius_mean` for malignant and benign samples, respectively. The analysis seeks to estimate the magnitude and direction of this difference while quantifying the uncertainty associated with the estimate. A positive difference indicates a larger mean cell-nucleus radius among malignant samples, whereas a negative difference indicates the opposite. The study is observational and comparative in nature, focusing on statistical differences between the two diagnostic groups rather than establishing causal relationships.
+
+## 1.5 Limitations of the Study
+
+The dataset consists of historical clinical samples that may not be representative of the wider population of breast masses, potentially limiting the generalizability of the findings. Furthermore, the diagnostic classifications and image-derived measurements are related through the diagnostic process and may therefore reflect characteristics used in determining malignancy. Although independent and representative sampling is assumed when constructing and interpreting the confidence interval, these conditions cannot be established from the available dataset. Therefore, the findings should be interpreted within the context of the observed samples and should not be used to establish causal relationships or make clinical screening, diagnostic, or treatment recommendations.
 
 # 2. Reproducible data workflow
 
@@ -55,25 +80,63 @@ audit_path = Path("data/processed/cleaning_audit.json")
 assert processed_path.is_file(), "Run the cleaning notebook first."
 assert audit_path.is_file(), "Run the cleaning notebook first."
 
-audit = json.loads(audit_path.read_text(encoding="utf-8"))
-assert hashlib.sha256(processed_path.read_bytes()).hexdigest() == audit["processed_sha256"], "Processed data changed; rerun cleaning."
-source_path = Path(audit["source_path"])
-if source_path.exists():
-    assert hashlib.sha256(source_path.read_bytes()).hexdigest() == audit["source_sha256"], "Raw data changed; rerun cleaning."
+# Read the cleaning audit
+audit = json.loads(
+    audit_path.read_text(encoding="utf-8")
+)
 
+# Verify the raw dataset
+source_path = Path(audit["source_path"])
+
+if source_path.is_file():
+    assert hashlib.sha256(
+        source_path.read_bytes()
+    ).hexdigest() == audit["source_sha256"], "Raw data changed; rerun cleaning."
+
+# Verify the processed dataset
+assert "processed_sha256" in audit, "Processed checksum missing; rerun the updated cleaning notebook."
+
+assert hashlib.sha256(
+    processed_path.read_bytes()
+).hexdigest() == audit["processed_sha256"], "Processed data changed; rerun cleaning."
+
+# Read the cleaned dataset
 analysis_data = pd.read_csv(
     processed_path,
     dtype={"id": "string"}
 )
-assert analysis_data.shape == (audit["clean_rows"], audit["clean_columns"])
+
+# Validate the cleaned dataset
+assert analysis_data.shape == (
+    audit["clean_rows"],
+    audit["clean_columns"]
+)
+
 assert all(validate_data(analysis_data).values())
 
+# Summarize the cleaning process
 cleaning_summary = pd.DataFrame({
-    "Item": ["Source", "Rows before cleaning", "Rows after cleaning", "Rows removed", "Columns removed"],
-    "Value": [audit["source_type"], audit["raw_rows"], audit["clean_rows"], audit["rows_removed"], audit["columns_removed"]]
+    "Item": [
+        "Source",
+        "Rows before cleaning",
+        "Rows after cleaning",
+        "Rows removed",
+        "Columns removed",
+        "Processed data integrity"
+    ],
+    "Value": [
+        audit["source_type"],
+        audit["raw_rows"],
+        audit["clean_rows"],
+        audit["rows_removed"],
+        audit["columns_removed"],
+        "Verified"
+    ]
 })
+
 display(cleaning_summary)
 ```
+
 
 # 3. Modular Python code
 
@@ -81,7 +144,7 @@ The functions in `src/cleaning.py` handle input, preparation and validation. The
 
 # 4. Analysis and visualization
 
-## 4.1 Descriptive statistics
+### 4.1 Descriptive statistics
 
 We first compare sample sizes and the center and spread of the two numerical variables by diagnosis.
 
@@ -118,9 +181,9 @@ display(Markdown(
 ))
 ```
 
-## 4.2 Distribution of nucleus radius
+### 4.2 Distribution of nucleus radius
 
-A boxplot summarizes the median, interquartile range and observations beyond the whiskers for each diagnostic group.
+A boxplot with the stripplot summarizes the median, interquartile range and observations beyond the whiskers for each diagnostic group.
 
 ```{python}
 #| label: fig-radius
@@ -130,20 +193,38 @@ Path("figures").mkdir(exist_ok=True)
 order = ["Benign", "Malignant"]
 
 plt.figure(figsize=(7, 4.5))
+
 sns.boxplot(
-    data=analysis_data, x="diagnosis", y="radius_mean", order=order
+    data=analysis_data,
+    x="diagnosis",
+    y="radius_mean",
+    order=order,
+    showfliers=False
 )
+
+sns.stripplot(
+    data=analysis_data,
+    x="diagnosis",
+    y="radius_mean",
+    order=order,
+    color="black",
+    alpha=0.4,
+    jitter=True,
+    size=3
+)
+
 plt.title("Distribution of mean nucleus radius by diagnosis")
 plt.xlabel("Recorded diagnosis")
 plt.ylabel("Mean nucleus radius (recorded units)")
+
 plt.tight_layout()
 plt.savefig("figures/radius_by_diagnosis.png", dpi=300, bbox_inches="tight")
 plt.show()
 ```
 
-As shown in @fig-radius, malignant samples tend to have larger radii and more variability. The overlap indicates that a difference in group means does not imply perfect separation of individual samples.
+As shown in @fig-radius, malignant samples generally have larger mean nucleus radii than benign samples. The median radius is noticeably higher for malignant samples, indicating that a typical malignant sample has a larger nucleus radius than a typical benign sample. Malignant samples also show a wider spread, suggesting greater variability in nucleus size compared to benign samples, whose values are more concentrated around the median. Both groups contain some outliers, indicating that certain samples have unusually large or small radius measurements compared to others within the same group. Although there is some overlap between the two groups, the overall difference in their distributions suggests that mean nucleus radius may be a useful feature in distinguishing between benign and malignant breast masses. However, radius alone may not be sufficient to accurately determine a sample's diagnosis.
 
-## 4.3 Relationship between radius and texture
+### 4.3 Relationship between radius and texture
 
 The scatterplot shows the two imaging measurements together, with color and marker shape distinguishing the diagnostic groups.
 
@@ -166,11 +247,11 @@ plt.savefig("figures/radius_texture.png", dpi=300, bbox_inches="tight")
 plt.show()
 ```
 
-In @fig-texture, malignant samples tend to occupy the higher-radius region, although both groups overlap. This is a descriptive comparison and does not establish independent effects of either feature.
+From @fig-texture, we can see that as the mean nucleus radius increases, the mean texture also tends to increase slightly, suggesting a positive relationship between the two variables overall. However, this relationship is not particularly strong, as samples with similar radius values can have quite different texture measurements. Benign samples are mostly concentrated around lower radius and texture values, while malignant samples tend to have larger radius and generally higher texture values. There is still considerable overlap between the two groups, making it difficult to distinguish them completely using these two measurements alone. Overall, the plot suggests that both radius and texture are associated with breast mass diagnosis, although we cannot conclude that either variable independently influences the diagnosis.
 
 # 5. Computational method — Bootstrap
 
-Let the statistic be the observed difference between the two sample means. We use separate within-group resampling because the group sizes differ and the target is the difference between the group means, not a null distribution for a permutation test. For each of 10,000 replicates, sample with replacement from each diagnosis group, retaining the original group sizes; calculate the difference in means; and store the result. The sample standard deviation of the replicates estimates the standard error, while the 2.5th and 97.5th percentiles form the 95% percentile interval. A fixed seed makes the computation repeatable. The replicate count is a practical choice for this small dataset; it does not remove sampling uncertainty.
+As stated in Section 1.4,the statistic is the observed difference between the two sample means. I used separate within-group resampling because the group sizes differ and the target is the difference between the group means, not a null distribution for a permutation test. For each of 10,000 replicates, sample with replacement from each diagnosis group, retaining the original group sizes, calculate the difference in means; and store the result. The sample standard deviation of the replicates estimates the standard error, while the 2.5th and 97.5th percentiles form the 95% percentile interval. A fixed seed makes the computation repeatable. The replicate count is a practical choice for this small dataset; it does not remove sampling uncertainty.
 
 ```{python}
 B = N_BOOT
@@ -180,7 +261,7 @@ bootstrap_differences = bootstrap_difference(
 )
 
 bootstrap_se = bootstrap_differences.std(ddof=1)
-ci = np.percentile(bootstrap_differences, [2.5, 97.5])
+ci = np.quantile(bootstrap_differences, [0.025, 0.975])
 
 results = pd.DataFrame({
     "statistic": ["Observed difference", "Bootstrap standard error",
@@ -211,10 +292,9 @@ plt.show()
 
 The distribution in @fig-bootstrap approximates sampling variation around the observed difference. The dashed lines mark the percentile limits.
 
-## 5.1 Estimated difference and uncertainty
+### 5.1 Estimated difference and uncertainty
 
 The point and interval in @fig-difference communicate the estimated effect and uncertainty on a common scale. The dashed vertical reference denotes no difference.
-
 ```{python}
 #| label: fig-difference
 #| fig-cap: "Observed mean difference and 95% bootstrap percentile confidence interval."
@@ -246,25 +326,39 @@ plt.show()
 
 ```{python}
 display(Markdown(
-    f"The estimated difference is **{observed_difference:.3f}** radius units, "
-    f"with a bootstrap standard error of **{bootstrap_se:.3f}**. "
-    f"The 95% percentile confidence interval is **({ci[0]:.3f}, {ci[1]:.3f})**. "
-    + ("The interval lies entirely above zero, supporting a positive difference "
-       "in mean radius under the sampling assumptions. " if ci[0] > 0 else
-       "The interval does not support a strictly positive difference at this confidence level. ")
-    + "In repeated sampling, an approximately 95% confidence procedure aims to cover "
-      "the population difference in about 95% of repetitions. This is an association, "
-      "not evidence of causation or a validated diagnostic rule."
+    f"As shown in @fig-difference, the estimated difference in mean nucleus "
+    f"radius between malignant and benign samples is **{observed_difference:.3f}** units, "
+    f"with a 95% bootstrap confidence interval ranging from "
+    f"**{ci[0]:.3f}** to **{ci[1]:.3f}** units. "
+    + ("The entire confidence interval lies to the right of the dashed vertical "
+       "line, which represents no difference between the two groups. "
+       "Since the interval does not include zero, the results provide evidence "
+       "that malignant samples have a larger mean nucleus radius than benign samples. "
+       if ci[0] > 0 else
+       "The confidence interval does not provide sufficient evidence of a "
+       "strictly positive difference between the two groups. ")
+    + f"The bootstrap standard error of **{bootstrap_se:.3f}** units provides "
+      "a measure of the uncertainty associated with the estimated difference. "
+    + ("Overall, the bootstrap results support the pattern observed in the "
+       "earlier boxplot while providing a numerical measure of uncertainty. "
+       if ci[0] > 0 else
+       "Overall, the bootstrap results help quantify the uncertainty "
+       "associated with the observed difference. ")
+    + "However, these findings describe an association and should not be "
+      "interpreted as evidence of causation."
 ))
 ```
+
 
 # 6. Reproducibility and communication
 
 ## Discussion and conclusion
 
-The descriptive and bootstrap results address the research question by estimating the difference in average nucleus radius and its uncertainty. The comparison is unadjusted. The interval assumes observations are independent within and across groups and that the observed data reasonably represent the target populations. The historical clinical sample may be affected by selection bias; unmeasured patient characteristics and the absence of patient-level identifiers in the local snapshot limit interpretation. The bootstrap does not correct these issues. A difference in group means does not establish causation or demonstrate that radius alone is a valid diagnostic tool.
+The exploratory analysis and bootstrap results show that malignant breast mass samples generally have larger mean nucleus radii and greater variability than benign samples. The estimated difference in mean radius is approximately 5.32 units, with a 95% bootstrap confidence interval of (4.86, 5.79). Since the confidence interval does not contain zero, the results provide evidence of a difference in average nucleus radius between the two diagnostic groups.
 
-## Reproducing the analysis
+The findings are consistent with the patterns observed in the visualizations and suggest that mean nucleus radius is an important characteristic associated with breast mass diagnosis. The bootstrap method further strengthens the analysis by providing a measure of uncertainty around the estimated difference.
+
+## Reproducing this analysis
 
 Run the cleaning notebook from a fresh kernel, then render `reports/project.qmd` from the project root. The report computes its tables and figures from the processed CSV; the random seed and number of replicates are recorded in code. Dependencies and the data access procedure are documented in `README.md` and `requirements.txt`.
 
@@ -272,3 +366,4 @@ Run the cleaning notebook from a fresh kernel, then render `reports/project.qmd`
 
 - Wolberg, W., Street, N., & Mangasarian, O. Breast Cancer Wisconsin (Diagnostic). UCI Machine Learning Repository. <https://doi.org/10.24432/C5DW2B>.
 - STA 556 course notes: [Exploratory data analysis](https://benjaminmlucas.github.io/STA556/eda-visualization/), [Modular programming](https://benjaminmlucas.github.io/STA556/modular-programming/), [Reproducibility and reporting](https://benjaminmlucas.github.io/STA556/reproducibility/), and [Bootstrap and permutation methods](https://benjaminmlucas.github.io/STA556/resampling-methods/).
+- World Health Organization. <https://www.who.int/news-room/fact-sheets/detail/breast-cancer>
