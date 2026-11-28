@@ -1,0 +1,22 @@
+{
+    "source_path": "data/raw/wdbc_sklearn.csv",
+    "source_type": "scikit-learn copy of UCI WDBC",
+    "source_sha256": "fed3eb72d0575ef6192293f5093c6e801b1476b577d0386bf4455504522172ed",
+    "processed_sha256": "1fead6c0c5db361f588e797edf93ab9cf17fa81cf0804454ae224e44bf85e9ba",
+    "raw_rows": 569,
+    "raw_columns": 31,
+    "clean_rows": 569,
+    "clean_columns": 31,
+    "rows_removed": 0,
+    "columns_removed": 0,
+    "removed_column_names": [],
+    "raw_duplicate_rows": 0,
+    "original_ids_available": false,
+    "validation": {
+        "required_columns_present": true,
+        "no_missing_analysis_values": true,
+        "both_diagnoses_present": true,
+        "positive_finite_measurements": true,
+        "each_group_has_two_or_more": true
+    }
+}
