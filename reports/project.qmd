@@ -140,22 +140,37 @@ display(cleaning_summary)
 
 # 3. Modular Python code
 
-The functions in `src/cleaning.py` handle input, preparation and validation. The functions in `src/analysis.py` calculate group summaries, define the mean difference and generate bootstrap replicates. Each function accepts explicit inputs and returns a result; the bootstrap receives a random-number generator as an argument. This keeps the report focused on the statistical question and makes the computational steps reusable.
+The functions in `src/cleaning.py` handle input, preparation and validation. The functions in `src/analysis.py` calculate group summaries, define the mean difference and generate bootstrap replicates. Each function accepts inputs and returns a result; the bootstrap receives a random-number generator as an argument. 
 
 # 4. Analysis and visualization
 
 ### 4.1 Descriptive statistics
 
-We first compare sample sizes and the center and spread of the two numerical variables by diagnosis.
+We first compare the sample sizes, measures of central tendency and variability of the two numerical variables by diagnosis. These summaries provide an initial understanding of the differences between benign and malignant samples.
+
+#### Sample sizes by diagnosis
 
 ```{python}
 group_counts = analysis_data["diagnosis"].value_counts()
 display(group_counts)
+```
+
+#### Descriptive statistics of mean radius by diagnosis
+
+```{python}
+#| label: tbl-radius-summary
+#| tbl-cap: "Descriptive statistics of mean nucleus radius by diagnosis"
 
 radius_summary = summarize_group(
     analysis_data, "diagnosis", "radius_mean"
 )
 display(radius_summary.round(3))
+```
+
+#### Descriptive statistics of mean texture by diagnosis
+```{python}
+#| label: tbl-texture-summary
+#| tbl-cap: "Descriptive statistics of mean texture by diagnosis."
 
 texture_summary = summarize_group(
     analysis_data, "diagnosis", "texture_mean"
@@ -163,6 +178,7 @@ texture_summary = summarize_group(
 display(texture_summary.round(3))
 ```
 
+#### Observed difference in mean nucleus radius
 ```{python}
 malignant = analysis_data.loc[
     analysis_data["diagnosis"] == "Malignant", "radius_mean"
@@ -251,7 +267,7 @@ From @fig-texture, we can see that as the mean nucleus radius increases, the mea
 
 # 5. Computational method — Bootstrap
 
-As stated in Section 1.4,the statistic is the observed difference between the two sample means. I used separate within-group resampling because the group sizes differ and the target is the difference between the group means, not a null distribution for a permutation test. For each of 10,000 replicates, sample with replacement from each diagnosis group, retaining the original group sizes, calculate the difference in means; and store the result. The sample standard deviation of the replicates estimates the standard error, while the 2.5th and 97.5th percentiles form the 95% percentile interval. A fixed seed makes the computation repeatable. The replicate count is a practical choice for this small dataset; it does not remove sampling uncertainty.
+As stated in Section 1.4,the statistic of interest is the observed difference between the two sample means. I used separate within-group resampling because the group sizes differ and the target is the difference between the group means, not a null distribution for a permutation test. For each of 10,000 replicates, sample with replacement from each diagnosis group, retaining the original group sizes, calculate the difference in means; and store the result. The sample standard deviation of the replicates estimates the standard error, while the 2.5th and 97.5th percentiles form the 95% percentile interval. A fixed seed makes the computation repeatable. The replicate count is a practical choice for this small dataset; it does not remove sampling uncertainty.
 
 ```{python}
 B = N_BOOT
