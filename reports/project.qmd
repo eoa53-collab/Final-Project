@@ -1,385 +1,548 @@
 ---
-title: "COMPARING CELL-NUCLEUS RADIUS BETWEEN BENIGN AND MALIGNANT BREAST MASSES"
-subtitle: "STA 556 Final Project"
+title: "Comparing Cell-Nucleus Radius Between Benign and Malignant Breast Masses"
+subtitle: "A Nonparametric Bootstrap Analysis of the Wisconsin Diagnostic Breast Cancer Data"
 author: "Elliot Owusu Addo"
 format:
   html:
     toc: true
-    code-fold: true
     embed-resources: true
+    code-fold: true
+
+  pdf:
+    documentclass: article
+    papersize: letter
+    fontsize: 11pt
+    geometry: margin=1.15in
+    pdf-engine: xelatex
+    toc: false
+    colorlinks: true
+    fig-pos: H
+    include-in-header:
+      text: |
+        \usepackage{titlesec}
+        \usepackage{float}
+        \titleformat{\section}{\normalfont\large\sffamily\bfseries}{\thesection}{1em}{}
+        \titleformat{\subsection}{\normalfont\normalsize\sffamily\bfseries}{\thesubsection}{1em}{}
+
+number-sections: false
+number-depth: 3
 jupyter: python3
 execute:
-  echo: true
+  echo: false
   warning: false
 ---
 
-# 1. Introduction
-
-## 1.1 Background of the Study
-
-Breast cancer is one of the most common cancers affecting women worldwide. It occurs when abnormal cells in the breast grow uncontrollably, potentially forming tumours that may invade surrounding tissues or spread to other parts of the body. Breast masses can be classified as benign (non-cancerous) or malignant (cancerous), and accurate diagnosis is essential for effective treatment and improved patient outcomes ([World Health Organization](https://www.who.int/news-room/fact-sheets/detail/breast-cancer)). Cellular characteristics such as nuclear size, shape, and texture provide valuable information for distinguishing between malignant and benign breast masses. Statistical analysis of these characteristics helps quantify differences between the two groups and assess the uncertainty associated with observed variations. This study specifically focuses on comparing the mean cell-nucleus radius between malignant and benign breast mass samples.
-
-## 1.2 Research Question
-
-How much does the mean cell-nucleus radius differ between malignant and benign breast mass samples and what uncertainty is associated with that difference?
-
-## 1.3 Data Description 
-
-This study uses the [Breast Cancer Wisconsin (Diagnostic) dataset](https://archive.ics.uci.edu/dataset/17/breast+cancer+wisconsin+diagnostic), which contains 569 breast mass samples and 30 numerical features derived from digitized images of fine-needle aspirates. The unit of observation is an individual breast mass sample, with each row representing one sample and its corresponding measurements.
-
-The primary variable of interest is `radius_mean`, which represents the mean distance from the centre to the perimeter of a cell nucleus. The grouping variable, `diagnosis`, distinguishes between malignant (M) and benign (B) breast mass samples. The secondary variable, `texture_mean`, which describes the variation in grayscale intensity within the nuclear images.
-
-Since the measurement units are not specified in the original dataset documentation, radius measurements and their corresponding statistical estimates are reported in the original recorded units.
-
-### 1.3.1 Data Source
-
-The Breast Cancer Wisconsin (Diagnostic) dataset originates from the [UCI Machine Learning Repository (DOI: 10.24432/C5DW2B)](https://archive.ics.uci.edu/dataset/17/breast+cancer+wisconsin+diagnostic) and is publicly available through [Kaggle](https://www.kaggle.com/datasets/uciml/breast-cancer-wisconsin-data). Although the data-cleaning notebook supports the Kaggle `data.csv` file, direct downloading from Kaggle was unavailable during the preparation of this report. Consequently, the raw data file included in this study is the unchanged UCI copy distributed with [scikit-learn](https://scikit-learn.org/stable/modules/generated/sklearn.datasets.load_breast_cancer.html).
-
-The scikit-learn version omits the original sample identification numbers and uses numerical labels to represent malignant and benign diagnoses. The notebook is designed to select the Kaggle dataset when available and otherwise use the documented local copy. All statistical results presented in this report were obtained from the UCI copy rather than an independently verified Kaggle download. Further details regarding data accessibility, provenance, and reproducibility are provided in the accompanying README file.
-
-## 1.4 Statistical Focus and Scope of the Study
-
-The primary statistic of interest is the difference between the mean cell-nucleus radius of malignant and benign breast mass samples, expressed as $\bar{x}_{M}-\bar{x}_{B},\text{ where } \bar{x}_{M} \text{ and } \bar{x}_{B}$ represent the sample means of `radius_mean` for malignant and benign samples, respectively. The analysis seeks to estimate the magnitude and direction of this difference while quantifying the uncertainty associated with the estimate. A positive difference indicates a larger mean cell-nucleus radius among malignant samples, whereas a negative difference indicates the opposite. The study is observational and comparative in nature, focusing on statistical differences between the two diagnostic groups rather than establishing causal relationships.
-
-## 1.5 Limitations of the Study
-
-The dataset consists of historical clinical samples that may not be representative of the wider population of breast masses, potentially limiting the generalizability of the findings. Furthermore, the diagnostic classifications and image-derived measurements are related through the diagnostic process and may therefore reflect characteristics used in determining malignancy. Although independent and representative sampling is assumed when constructing and interpreting the confidence interval, these conditions cannot be established from the available dataset. Therefore, the findings should be interpreted within the context of the observed samples and should not be used to establish causal relationships or make clinical screening, diagnostic, or treatment recommendations.
-
-# 2. Reproducible data workflow
-
-Data preparation is performed separately in `notebooks/cleaning.ipynb`. The notebook inspects the original input, removes empty columns, recodes diagnoses and filters invalid measurements. It saves the processed data and a cleaning audit without modifying the raw data. No imputation, joining or reshaping is needed for this analysis. The report reads these outputs in a fresh Python session and checks that the saved data match the audit.
-
 ```{python}
+#| label: setup
+#| include: false
+from pathlib import Path
+import sys
+import hashlib
+import json
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
 
-import hashlib
-import json
-from pathlib import Path
-from IPython.display import display, Markdown
-
+# The project configuration executes from the repository root. Also support
+# launching an interactive session from reports/.
+ROOT = next((p for p in (Path.cwd(), *Path.cwd().parents)
+             if (p / 'src' / 'analysis.py').is_file()
+             and (p / 'data' / 'processed').is_dir()), None)
+if ROOT is None:
+    raise FileNotFoundError('Place this report in the STA 556 project repository.')
+sys.path.insert(0, str(ROOT))
 from src.cleaning import validate_data
-from src.analysis import (
-    summarize_group,
-    difference_in_means,
-    bootstrap_difference
-)
-N_BOOT = 10000
-rng = np.random.default_rng(556)
+from src.analysis import (summarize_group, difference_in_means,
+                          bootstrap_difference, bootstrap_summary,
+                          independent_mean_se)
 
-sns.set_theme(style="whitegrid")
-Path("figures").mkdir(exist_ok=True)
+DATA = ROOT / 'data' / 'processed'
+FIGURES = ROOT / 'figures'
+FIGURES.mkdir(exist_ok=True)
+SEED, PLOT_SEED, B = 556, 557, 10_000
+ORDER = ['Benign', 'Malignant']
+COLORS = {'Benign': '#417B9D', 'Malignant': '#A34E43'}
+sns.set_theme(style='whitegrid', context='paper', font_scale=1.15)
+plt.rcParams.update({'figure.dpi': 130, 'savefig.dpi': 300,
+                     'axes.spines.top': False, 'axes.spines.right': False,
+                     'grid.alpha': 0.32, 'axes.titlelocation': 'left'})
+
+audit = json.loads((DATA / 'cleaning_audit.json').read_text(encoding='utf-8'))
+processed_path = DATA / 'analysis_data.csv'
+source_path = ROOT / audit['source_path']
+for path, key in [(source_path, 'source_sha256'),
+                  (processed_path, 'processed_sha256')]:
+    if hashlib.sha256(path.read_bytes()).hexdigest() != audit[key]:
+        raise ValueError(f'File integrity check failed: {path.name}. Rerun cleaning.')
+analysis_data = pd.read_csv(processed_path, dtype={'id': 'string'})
+if analysis_data.shape != (audit['clean_rows'], audit['clean_columns']):
+    raise ValueError('Processed dimensions disagree with the cleaning audit.')
+checks = validate_data(analysis_data)
+if not all(checks.values()):
+    raise ValueError(f'Validation failed: {checks}')
+texture_data = analysis_data.dropna(subset=['texture_mean']).copy()
+benign = analysis_data.loc[analysis_data.diagnosis == 'Benign', 'radius_mean'].to_numpy()
+malignant = analysis_data.loc[analysis_data.diagnosis == 'Malignant', 'radius_mean'].to_numpy()
+n_b, n_m = len(benign), len(malignant)
+mean_b, mean_m = benign.mean(), malignant.mean()
+sd_b, sd_m = benign.std(ddof=1), malignant.std(ddof=1)
+observed_difference = difference_in_means(malignant, benign)
+relative_difference = 100 * observed_difference / mean_b
+radius_summary = summarize_group(analysis_data, 'diagnosis', 'radius_mean')
+texture_summary = summarize_group(analysis_data, 'diagnosis', 'texture_mean')
+bootstrap_differences = bootstrap_difference(malignant, benign, B, np.random.default_rng(SEED))
+boot = bootstrap_summary(bootstrap_differences)
+bootstrap_se = boot['bootstrap_se']
+lo, hi = boot['lower_ci'], boot['upper_ci']
+analytic_se = independent_mean_se(malignant, benign)
+bootstrap_bias = bootstrap_differences.mean() - observed_difference
+
+correlations = []
+for label, frame in [('Overall', texture_data)] + [(g, texture_data.loc[texture_data.diagnosis == g]) for g in ORDER]:
+    correlations.append({'Group': label, 'Complete pairs': len(frame),
+                         'Pearson r': frame['radius_mean'].corr(frame['texture_mean'])})
+correlation_table = pd.DataFrame(correlations)
+r_all, r_b, r_m = correlation_table['Pearson r'].tolist()
+stability = []
+for count in [100, 500, 1000, 5000, B]:
+    s = bootstrap_summary(bootstrap_differences[:count])
+    stability.append({'Replicates': count, **s, 'CI width': s['upper_ci'] - s['lower_ci']})
+stability_table = pd.DataFrame(stability)
+se_comparison = pd.DataFrame({'Method': ['Analytical (unequal variance)', 'Nonparametric bootstrap'],
+                              'Standard error': [analytic_se, bootstrap_se]})
+results = pd.DataFrame({'statistic': ['Observed difference', 'Bootstrap standard error', '95% CI lower', '95% CI upper'],
+                        'value': [observed_difference, bootstrap_se, lo, hi]})
+for table, name in [(results, 'bootstrap_results'), (correlation_table, 'correlation_results'),
+                    (stability_table, 'bootstrap_stability'), (se_comparison, 'se_comparison')]:
+    table.to_csv(DATA / f'{name}.csv', index=False)
+
+# Emit portable Markdown tables (no extra tabulate dependency).
+def report_table(headers, rows, caption, label):
+    print('\n| ' + ' | '.join(headers) + ' |')
+    print('| ' + ' | '.join(['---'] + ['---:'] * (len(headers)-1)) + ' |')
+    for row in rows:
+        print('| ' + ' | '.join(str(v) for v in row) + ' |')
+    print(f'\n: {caption} {{#{label}}}\n')
+
+def save_figure(fig, name):
+    fig.tight_layout()
+    fig.savefig(FIGURES / name, bbox_inches='tight')
+    plt.show()
+    plt.close(fig)
+
+if lo > 0:
+    interval_statement = 'The interval lies entirely above zero, supporting a positive difference under the sampling assumptions.'
+elif hi < 0:
+    interval_statement = 'The interval lies entirely below zero, supporting a negative difference under the sampling assumptions.'
+else:
+    interval_statement = 'The interval includes zero, so it does not establish a direction for the population difference.'
+```
+
+# Abstract {#sec-abstract .unnumbered}
+
+```{python}
+#| label: abstract-text
+#| output: asis
+print(f"This report examines how much the mean cell-nucleus radius differs between malignant and benign breast mass samples and how precisely that difference can be estimated. Using the Breast Cancer Wisconsin (Diagnostic) dataset, the analysis compares {n_m:,} malignant and {n_b:,} benign samples. The mean radius is {mean_m:.3f} recorded units in the malignant group and {mean_b:.3f} in the benign group, a difference of {observed_difference:.3f} units, or {relative_difference:.1f}% relative to the benign mean. An independent two-sample nonparametric bootstrap with {B:,} replicates gives a standard error of {bootstrap_se:.3f} units and a 95% percentile confidence interval of ({lo:.3f}, {hi:.3f}). {interval_statement} The bootstrap standard error agrees closely with the analytical benchmark ({analytic_se:.3f} units). The exploratory analysis also shows that malignant samples have a wider spread in radius and that the pooled radius–texture correlation is stronger than either within-group correlation. The findings describe an unadjusted association in a historical clinical dataset; they do not establish causation or the performance of a clinical diagnostic rule.")
+```
+
+# 1. Introduction 
+
+## 1.1 Background
+
+Breast cancer is one of the most common cancers affecting women worldwide. It occurs when abnormal cells in the breast grow uncontrollably, potentially forming tumours that may invade surrounding tissues or spread to other parts of the body. Breast masses can be classified as benign (non-cancerous) or malignant (cancerous), and accurate diagnosis is essential for effective treatment and improved patient outcomes ([World Health Organization](https://www.who.int/news-room/fact-sheets/detail/breast-cancer)). Rather than attempting to predict the diagnosis of a new breast mass, this report considers a narrower statistical question: whether samples with different recorded diagnoses differ in their average nuclear radius, and how large that difference is.
+
+## 1.2 Research question 
+
+How much does the mean cell-nucleus radius differ between malignant and benign breast mass samples, and what uncertainty is associated with that difference?
+
+
+## 1.3 Data Description
+
+The documented WDBC dataset contains 569 breast mass samples, 30 numerical features and one diagnostic label. The numerical features describe ten nuclear characteristics, including radius, texture, perimeter, area, smoothness, compactness, concavity, concave points, symmetry and fractal dimension. Each characteristic has three summaries: its mean, standard error and worst value.
+
+### 1.3.1 Data Source
+
+The data originate from the [Breast Cancer Wisconsin (Diagnostic) dataset](https://doi.org/10.24432/C5DW2B) in the UCI Machine Learning Repository. They consist of numerical features computed from digitized images of fine-needle aspirates of breast masses. The dataset is also available through [Kaggle](https://www.kaggle.com/datasets/uciml/breast-cancer-wisconsin-data).
+
+The repository includes the unchanged CSV copy distributed with [scikit-learn](https://scikit-learn.org/stable/modules/generated/sklearn.datasets.load_breast_cancer.html). It is saved as `data/raw/wdbc_sklearn.csv`. This copy omits the original identification numbers and uses the target labels 0 for malignant and 1 for benign. The cleaning notebook also supports the Kaggle `data.csv` format if supplied. Direct downloading from Kaggle was unavailable during the preparation of this project; the notebook is designed to select the Kaggle dataset when available and otherwise use the documented local copy. The included snapshot is not an independently verified Kaggle download. Further details regarding data accessibility and provenance are provided in `README.md`.
+
+```{python}
+#| label: data-source-audit
+#| output: asis
+print(f"The input used for this execution is the {audit['source_type']} file. It contains {audit['raw_rows']:,} rows and {audit['raw_columns']} columns after the source metadata line is interpreted by the loader, and its SHA-256 checksum is recorded in the cleaning audit.")
+```
+
+### 1.3.2 Variables used for the analysis
+ The analysis uses the mean radius as its primary outcome, diagnosis as the grouping variable and mean texture as a secondary exploratory measurement.
+
+| Variable | Type | Meaning |
+|---|---|---|
+| `diagnosis` | Categorical | Recorded benign or malignant diagnosis |
+| `radius_mean` | Numerical | Sample-level mean of nuclear radii |
+| `texture_mean` | Numerical | Sample-level texture feature based on variation in grayscale intensity |
+
+
+
+## 1.4 Cleaning 
+
+Data preparation is performed separately in `notebooks/cleaning.ipynb`. The raw CSV is preserved without modification, and the processed dataset is saved to `data/processed/analysis_data.csv`. The steps are as follows.
+
+1. Read the source CSV and standardize the column names and diagnosis coding.
+2. Inspect the dimensions, missing values, data types and exact duplicate rows; remove entirely empty nonessential columns if present.
+3. Convert radius and texture to numeric values and mark nonfinite or nonpositive measurements as missing.
+4. Exclude observations with an invalid diagnosis or missing or invalid primary radius. Retain observations with missing texture for the primary radius analysis.
+5. Validate the resulting dataset, preserve its original row order, and save the processed CSV and cleaning audit separately.
+
+```{python}
+#| label: cleaning-audit
+#| output: asis
+report_table(['Cleaning or validation item', 'Count'], [
+    ('Original rows', f"{audit['raw_rows']:,}"),
+    ('Rows excluded', f"{audit['rows_removed']:,}"),
+    ('Rows retained', f"{audit['clean_rows']:,}"),
+    ('Columns removed', audit['columns_removed']),
+    ('Original missing cells', audit['raw_missing_cells']),
+    ('Processed missing cells', audit['clean_missing_cells']),
+    ('Original exact duplicate rows', audit['raw_exact_duplicate_rows']),
+    ('Processed exact duplicate rows', audit['clean_exact_duplicate_rows']),
+    ('Complete radius–texture pairs', len(texture_data))
+], 'Data-cleaning and validation audit.', 'tbl-cleaning')
 ```
 
 ```{python}
-processed_path = Path("data/processed/analysis_data.csv")
-audit_path = Path("data/processed/cleaning_audit.json")
-
-assert processed_path.is_file(), "Run the cleaning notebook first."
-assert audit_path.is_file(), "Run the cleaning notebook first."
-
-# Read the cleaning audit
-audit = json.loads(
-    audit_path.read_text(encoding="utf-8")
-)
-
-# Verify the raw dataset
-source_path = Path(audit["source_path"])
-
-if source_path.is_file():
-    assert hashlib.sha256(
-        source_path.read_bytes()
-    ).hexdigest() == audit["source_sha256"], "Raw data changed; rerun cleaning."
-
-# Verify the processed dataset
-assert "processed_sha256" in audit, "Processed checksum missing; rerun the updated cleaning notebook."
-
-assert hashlib.sha256(
-    processed_path.read_bytes()
-).hexdigest() == audit["processed_sha256"], "Processed data changed; rerun cleaning."
-
-# Read the cleaned dataset
-analysis_data = pd.read_csv(
-    processed_path,
-    dtype={"id": "string"}
-)
-
-# Validate the cleaned dataset
-assert analysis_data.shape == (
-    audit["clean_rows"],
-    audit["clean_columns"]
-)
-
-assert all(validate_data(analysis_data).values())
-
-# Summarize the cleaning process
-cleaning_summary = pd.DataFrame({
-    "Item": [
-        "Source",
-        "Rows before cleaning",
-        "Rows after cleaning",
-        "Rows removed",
-        "Columns removed",
-        "Processed data integrity"
-    ],
-    "Value": [
-        audit["source_type"],
-        audit["raw_rows"],
-        audit["clean_rows"],
-        audit["rows_removed"],
-        audit["columns_removed"],
-        "Verified"
-    ]
-})
-
-display(cleaning_summary)
+#| label: cleaning-interpretation
+#| output: asis
+print(f"As shown in @tbl-cleaning, {audit['clean_rows']:,} of {audit['raw_rows']:,} original observations ({100*audit['clean_rows']/audit['raw_rows']:.1f}%) are retained. The audit records {audit['rows_removed']:,} excluded rows and {audit['columns_removed']} removed columns. Exact duplicate rows are inspected rather than automatically discarded, because equal feature values need not identify the same specimen. The included snapshot lacks original identifiers, so row-level uniqueness cannot establish patient-level independence.")
 ```
 
+### 1.4.1  Missing data and validation 
 
-# 3. Modular Python code
+Missingness in diagnosis or radius would directly affect the primary comparison, whereas missing texture need not exclude an otherwise usable radius observation. Therefore, no imputation is used. The primary analysis requires a valid diagnosis and a positive finite radius, while the scatterplot and correlations use complete radius–texture pairs only.
 
-The functions in `src/cleaning.py` handle input, preparation and validation. The functions in `src/analysis.py` calculate group summaries, define the mean difference and generate bootstrap replicates. Each function accepts inputs and returns a result; the bootstrap receives a random-number generator as an argument. 
+```{python}
+#| label: missingness-audit
+#| output: asis
+report_table(['Variable', 'Missing before', 'Missing after'], [
+    (v.replace('_', ' '), audit['raw_missing_by_analysis_variable'][v], audit['clean_missing_by_analysis_variable'][v])
+    for v in ['diagnosis', 'radius_mean', 'texture_mean']
+], 'Missing values in the analysis variables before and after cleaning.', 'tbl-missing')
+print(f"\nThe processed data pass all {len(checks)} validation checks, including presence of the required columns and both diagnoses, finite positive radii, and at least two observations in each group. The raw and processed file checksums also agree with the audit. No joining or reshaping of separate data sources is required.")
+```
 
-# 4. Analysis and visualization
+# 2. Methods 
 
-### 4.1 Descriptive statistics
+## 2.1 Statistical Methods
+
+Let $X_1,\ldots,X_{n_M}$ be sample-level mean nucleus radii for malignant masses and $Y_1,\ldots,Y_{n_B}$ the corresponding values for benign masses. Let $\mu_M$ and $\mu_B$ denote the group means in the clinical population that the sampling process could reasonably represent. The parameter of interest is
+
+$$\Delta=\mu_M-\mu_B.$$
+
+The observed estimator is the difference in group sample means,
+
+$$\widehat{\Delta}=\bar X_M-\bar Y_B
+=\frac{1}{n_M}\sum_{i=1}^{n_M}X_i-
+\frac{1}{n_B}\sum_{j=1}^{n_B}Y_j.$$
+
+Positive values indicate that malignant samples have larger mean radii on average. The comparison is unadjusted. The relative difference, $100\widehat{\Delta}/\bar Y_B$, is also reported to describe the magnitude relative to the benign sample mean; it is a descriptive percentage, not a separately bootstrapped population ratio.
+
+## 2.2 Assumptions
+
+The bootstrap treats observations within each group as independent draws from their respective distributions and assumes independence between groups. It further assumes that the observed samples provide a meaningful empirical approximation to the group distributions for which inference is intended. These sampling conditions cannot be confirmed from the historical dataset, particularly because the included snapshot does not contain patient identifiers or detailed sampling information.
+
+The method does not require equal group sizes, equal variances or normally distributed observations. Nevertheless, it estimates uncertainty conditional on the observed sampling structure. It cannot correct selection bias, unobserved clustering or diagnostic selection.
+
+## 2.3 Nonparametric bootstrap interval 
+A separate within-group bootstrap is used to approximate the sampling distribution of the difference in means. The steps are:
+
+1. Calculate the observed difference $\widehat{\Delta}$ from the original data.
+2. Sample $n_M$ observations with replacement from the malignant group and independently sample $n_B$ observations with replacement from the benign group.
+3. Compute the difference of the two resampled means.
+4. Repeat the procedure $B=10{,}000$ times to obtain the bootstrap distribution.
+5. Calculate the standard deviation of the replicates and their 2.5th and 97.5th percentiles.
+
+For the $b$-th replicate, the statistic is
+
+$$\widehat{\Delta}^{*(b)}=\bar X_M^{*(b)}-\bar Y_B^{*(b)},\qquad b=1,\ldots,B.$$
+
+The bootstrap standard error is
+
+$$\widehat{\mathrm{SE}}_{\mathrm{boot}}=
+\sqrt{\frac{1}{B-1}\sum_{b=1}^B
+\left(\widehat{\Delta}^{*(b)}-\overline{\Delta^*}\right)^2},$$
+
+where $\overline{\Delta^*}$ is the mean of the bootstrap replicates. The 95% percentile confidence interval is
+
+$$\left[Q_{0.025}(\widehat{\Delta}^{*}),\ Q_{0.975}(\widehat{\Delta}^{*})\right].$$
+
+Here $Q_p$ denotes the empirical $p$-quantile of the resampled differences. Under appropriate sampling conditions, the interval procedure is intended to cover the underlying mean difference in approximately 95% of repeated samples. The interval does not describe the spread of individual observations and does not imply a 95% posterior probability for the fixed population parameter.
+
+The groups are resampled separately to preserve their different empirical distributions and original sample sizes. The bootstrap approximates sampling uncertainty, not a null distribution obtained by shuffling diagnosis labels. No permutation p-value is computed in this project.
+
+## 2.4 Checks on the computational method 
+
+The bootstrap standard error is compared with the independent-samples unequal-variance estimate,
+
+$$\widehat{\mathrm{SE}}_{\mathrm{analytic}}=
+\sqrt{\frac{s_M^2}{n_M}+\frac{s_B^2}{n_B}},$$
+
+where $s_M^2$ and $s_B^2$ are the sample variances. This provides a benchmark without requiring the two groups to have equal variances. Small differences are expected because the bootstrap estimates the variance under empirical distributions and uses a finite number of replicates.
+
+A second check examines nested prefixes of the same bootstrap sequence at 100, 500, 1,000, 5,000 and 10,000 replicates. This assesses sensitivity to the replicate count for a fixed seed and sample; it is not an independent simulation study of confidence-interval coverage. Increasing the number of resamples reduces Monte Carlo variability but does not reduce uncertainty arising from the original sample.
+
+## 2.5 Reproducibility and modular implementation 
+All main resampling calculations use a NumPy generator initialized with seed 556. A separate generator initialized with seed 557 controls the jitter in the distribution plot. The cleaning functions are implemented in `src/cleaning.py`, and the reusable summary and resampling functions are in `src/analysis.py`. Each function accepts inputs and returns a result; the bootstrap receives a random-number generator as an argument. The report calls these functions rather than reimplementing them within each analysis step.
+
+| Function | Purpose |
+|---|---|
+| `load_data()` | Read and standardize the source file |
+| `clean_data()` | Clean a copy of the raw observations |
+| `validate_data()` | Verify required data conditions |
+| `summarize_group()` | Compute grouped descriptive statistics |
+| `difference_in_means()` | Calculate the statistic of interest |
+| `bootstrap_difference()` | Generate within-group bootstrap replicates |
+| `bootstrap_summary()` | Compute bootstrap SE and percentile limits |
+| `independent_mean_se()` | Calculate the analytical SE benchmark |
+
+: Reusable Python functions in the project. {#tbl-functions}
+
+The notebook and report use relative paths within the repository. The audit records the source and processed file checksums, sample counts, missingness and validation results. Dependencies are documented in `requirements.txt`. The report recomputes its numerical tables, narrative estimates and figures from the processed dataset; the source code remains available in the QMD file.
+
+# 3. Results 
+
+## 3.1 Exploratory data analysis 
 
 We first compare the sample sizes, measures of central tendency and variability of the two numerical variables by diagnosis. These summaries provide an initial understanding of the differences between benign and malignant samples.
 
-#### Sample sizes by diagnosis
-
+### 3.1.1 Sample sizes and descriptive statistics of mean radius 
 ```{python}
-group_counts = analysis_data["diagnosis"].value_counts()
-display(group_counts)
+#| label: radius-descriptive-summary
+#| output: asis
+print(f"The analysis includes {n_b+n_m:,} breast mass samples. @tbl-counts shows the distribution of recorded diagnoses, and @tbl-radius summarizes the primary measurement by diagnosis.")
+report_table(['Diagnosis', 'Sample size', 'Percentage (%)'], [
+    ('Benign', f'{n_b:,}', f'{100*n_b/(n_b+n_m):.1f}'),
+    ('Malignant', f'{n_m:,}', f'{100*n_m/(n_b+n_m):.1f}'),
+    ('Total', f'{n_b+n_m:,}', '100.0')
+], 'Sample sizes and percentages by recorded diagnosis.', 'tbl-counts')
+report_table(['Diagnosis', 'n', 'Mean', 'SD', 'Median', 'Min', 'Max'], [
+    (row.diagnosis, int(row['count']), f"{row['mean']:.3f}", f"{row['std']:.3f}",
+     f"{row['median']:.3f}", f"{row['min']:.3f}", f"{row['max']:.3f}") for _, row in radius_summary.iterrows()
+], 'Descriptive statistics of mean nucleus radius by diagnosis (recorded units).', 'tbl-radius')
+print(f"\nThe malignant group has a mean radius of {mean_m:.3f}, compared with {mean_b:.3f} in the benign group. Its sample standard deviation is {sd_m:.3f}, compared with {sd_b:.3f} for the benign group, a ratio of {sd_m/sd_b:.2f}. The difference is therefore not only a shift in the centre of the distributions; the malignant measurements are also more variable in these data.")
 ```
 
-#### Descriptive statistics of mean radius by diagnosis
+### 3.1.2 Distribution of nucleus radius 
 
-```{python}
-#| label: tbl-radius-summary
-#| tbl-cap: "Descriptive statistics of mean nucleus radius by diagnosis"
-
-radius_summary = summarize_group(
-    analysis_data, "diagnosis", "radius_mean"
-)
-display(radius_summary.round(3))
-```
-
-#### Descriptive statistics of mean texture by diagnosis
-```{python}
-#| label: tbl-texture-summary
-#| tbl-cap: "Descriptive statistics of mean texture by diagnosis."
-
-texture_summary = summarize_group(
-    analysis_data, "diagnosis", "texture_mean"
-)
-display(texture_summary.round(3))
-```
-
-#### Observed difference in mean nucleus radius
-```{python}
-malignant = analysis_data.loc[
-    analysis_data["diagnosis"] == "Malignant", "radius_mean"
-].to_numpy()
-
-benign = analysis_data.loc[
-    analysis_data["diagnosis"] == "Benign", "radius_mean"
-].to_numpy()
-
-observed_difference = difference_in_means(malignant, benign)
-display(Markdown(
-    f"The mean radius is **{malignant.mean():.3f}** in malignant samples "
-    f"and **{benign.mean():.3f}** in benign samples. The observed difference "
-    f"(malignant minus benign) is **{observed_difference:.3f}** recorded radius units. "
-    "The descriptive comparison is unadjusted."
-))
-```
-
-### 4.2 Distribution of nucleus radius
-
-A boxplot with the stripplot summarizes the median, interquartile range and observations beyond the whiskers for each diagnostic group.
+A boxplot with horizontally jittered individual observations summarizes the median, interquartile range and spread of radius measurements for each diagnostic group.
 
 ```{python}
 #| label: fig-radius
-#| fig-cap: "Distribution of mean nucleus radius by diagnosis."
-
-Path("figures").mkdir(exist_ok=True)
-order = ["Benign", "Malignant"]
-
-plt.figure(figsize=(7, 4.5))
-
-sns.boxplot(
-    data=analysis_data,
-    x="diagnosis",
-    y="radius_mean",
-    order=order,
-    showfliers=False
-)
-
-sns.stripplot(
-    data=analysis_data,
-    x="diagnosis",
-    y="radius_mean",
-    order=order,
-    color="black",
-    alpha=0.4,
-    jitter=True,
-    size=3
-)
-
-plt.title("Distribution of mean nucleus radius by diagnosis")
-plt.xlabel("Recorded diagnosis")
-plt.ylabel("Mean nucleus radius (recorded units)")
-
-plt.tight_layout()
-plt.savefig("figures/radius_by_diagnosis.png", dpi=300, bbox_inches="tight")
-plt.show()
+#| fig-cap: "Distribution of sample-level mean nucleus radius by recorded diagnosis. Boxes show the median and interquartile range; individual points are horizontally jittered for visibility."
+#| fig-width: 6.3
+#| fig-height: 3.8
+fig, ax = plt.subplots(figsize=(6.3, 3.8))
+sns.boxplot(data=analysis_data, x='diagnosis', y='radius_mean', order=ORDER,
+            hue='diagnosis', hue_order=ORDER, palette=COLORS, legend=False,
+            showfliers=False, width=0.46, ax=ax)
+plot_rng = np.random.default_rng(PLOT_SEED)
+for pos, group, values in [(0, 'Benign', benign), (1, 'Malignant', malignant)]:
+    ax.scatter(pos + plot_rng.uniform(-0.17, 0.17, len(values)), values,
+               s=10, color=COLORS[group], alpha=0.4, linewidths=0)
+ax.set(title='Mean nucleus radius by diagnosis', xlabel='Recorded diagnosis',
+       ylabel='Mean radius (recorded units)')
+save_figure(fig, 'radius_by_diagnosis.png')
 ```
 
-As shown in @fig-radius, malignant samples generally have larger mean nucleus radii than benign samples. The median radius is noticeably higher for malignant samples, indicating that a typical malignant sample has a larger nucleus radius than a typical benign sample. Malignant samples also show a wider spread, suggesting greater variability in nucleus size compared to benign samples, whose values are more concentrated around the median. Both groups contain some outliers, indicating that certain samples have unusually large or small radius measurements compared to others within the same group. Although there is some overlap between the two groups, the overall difference in their distributions suggests that mean nucleus radius may be a useful feature in distinguishing between benign and malignant breast masses. However, radius alone may not be sufficient to accurately determine a sample's diagnosis.
+The distribution in @fig-radius indicates that malignant samples generally have larger mean radius measurements, although there is overlap between the two groups. Some malignant observations are close to those in the benign group, and some benign observations have relatively large radii. Thus, a difference in group means does not imply that every malignant sample has a larger radius than every benign sample. The variation within groups matters for interpreting the comparison. The plot also shows observations beyond the whiskers in both groups. These observations describe the spread of the data and are not, by themselves, evidence of measurement error.
 
-### 4.3 Relationship between radius and texture
+## 3.2 Relationship between radius and texture 
 
-The scatterplot shows the two imaging measurements together, with color and marker shape distinguishing the diagnostic groups.
+Texture provides additional context about the measurements. The comparison examines how the two imaging features vary together within and across the diagnostic groups. The scatterplot in @fig-texture displays the joint distribution of the two features by diagnosis. @tbl-texture provides the corresponding descriptive summaries.
+
+```{python}
+#| label: texture-descriptive-summary
+#| output: asis
+report_table(['Diagnosis', 'n', 'Mean', 'SD', 'Median', 'Min', 'Max'], [
+    (row.diagnosis, int(row['count']), f"{row['mean']:.3f}", f"{row['std']:.3f}",
+     f"{row['median']:.3f}", f"{row['min']:.3f}", f"{row['max']:.3f}") for _, row in texture_summary.iterrows()
+], 'Descriptive statistics of mean texture by diagnosis.', 'tbl-texture')
+```
 
 ```{python}
 #| label: fig-texture
-#| fig-cap: "Mean nucleus radius and texture by diagnosis."
-
-plt.figure(figsize=(7.5, 5))
-sns.scatterplot(
-    data=analysis_data, x="radius_mean", y="texture_mean",
-    hue="diagnosis", style="diagnosis", hue_order=order,
-    alpha=0.65, s=32
-)
-plt.title("Mean nucleus radius and texture by diagnosis")
-plt.xlabel("Mean nucleus radius (recorded units)")
-plt.ylabel("Mean texture (recorded units)")
-plt.legend(title="Diagnosis")
-plt.tight_layout()
-plt.savefig("figures/radius_texture.png", dpi=300, bbox_inches="tight")
-plt.show()
+#| fig-cap: "Mean nucleus radius against mean texture, with colour and marker shape indicating diagnosis."
+#| fig-width: 6.3
+#| fig-height: 4.0
+fig, ax = plt.subplots(figsize=(6.3, 4))
+sns.scatterplot(data=texture_data, x='radius_mean', y='texture_mean',
+                hue='diagnosis', style='diagnosis', hue_order=ORDER,
+                style_order=ORDER, palette=COLORS, alpha=0.65, s=25, ax=ax)
+ax.set(title='Radius and texture by diagnosis', xlabel='Mean radius (recorded units)',
+       ylabel='Mean texture (recorded units)')
+ax.legend(title='Diagnosis', frameon=True)
+save_figure(fig, 'radius_texture.png')
 ```
 
-From @fig-texture, we can see that as the mean nucleus radius increases, the mean texture also tends to increase slightly, suggesting a positive relationship between the two variables overall. However, this relationship is not particularly strong, as samples with similar radius values can have quite different texture measurements. Benign samples are mostly concentrated around lower radius and texture values, while malignant samples tend to have larger radius and generally higher texture values. There is still considerable overlap between the two groups, making it difficult to distinguish them completely using these two measurements alone. Overall, the plot suggests that both radius and texture are associated with breast mass diagnosis, although we cannot conclude that either variable independently influences the diagnosis.
+```{python}
+#| label: correlation-summary
+#| output: asis
+report_table(['Group', 'Complete pairs', 'Pearson r'], [
+    (row['Group'], int(row['Complete pairs']), f"{row['Pearson r']:.3f}") for _, row in correlation_table.iterrows()
+], 'Pearson correlations between mean radius and mean texture.', 'tbl-correlation')
+print(f"\nThe pooled Pearson correlation between radius and texture is {r_all:.3f}. When the samples are separated by diagnosis, the correlations are {r_b:.3f} among benign samples and {r_m:.3f} among malignant samples. The weaker within-group correlations suggest that differences in the locations of the two groups contribute to the pooled positive association. Samples with similar radii can nevertheless have different texture values. The scatterplot shows considerable overlap between the groups, with benign samples generally concentrated at lower radius and texture values and malignant samples tending toward higher values. This is a descriptive comparison and does not establish an independent effect of either measurement on diagnosis.")
+```
 
-# 5. Computational method — Bootstrap
-
-As stated in Section 1.4,the statistic of interest is the observed difference between the two sample means. I used separate within-group resampling because the group sizes differ and the target is the difference between the group means, not a null distribution for a permutation test. For each of 10,000 replicates, sample with replacement from each diagnosis group, retaining the original group sizes, calculate the difference in means; and store the result. The sample standard deviation of the replicates estimates the standard error, while the 2.5th and 97.5th percentiles form the 95% percentile interval. A fixed seed makes the computation repeatable. The replicate count is a practical choice for this small dataset; it does not remove sampling uncertainty.
+## 3.3 Estimated difference between the groups 
 
 ```{python}
-B = N_BOOT
+#| label: observed-difference
+#| output: asis
+print(f"The observed malignant-minus-benign mean difference is {observed_difference:.3f} recorded units. Relative to the benign group mean of {mean_b:.3f}, this represents a difference of {relative_difference:.1f}%. This magnitude answers the descriptive part of the research question. The next step is to assess how precisely it is estimated.")
+```
 
-bootstrap_differences = bootstrap_difference(
-    malignant, benign, B, rng
-)
+## 3.4 Bootstrap results 
 
-bootstrap_se = bootstrap_differences.std(ddof=1)
-ci = np.quantile(bootstrap_differences, [0.025, 0.975])
-
-results = pd.DataFrame({
-    "statistic": ["Observed difference", "Bootstrap standard error",
-                  "95% CI lower", "95% CI upper"],
-    "value": [observed_difference, bootstrap_se, ci[0], ci[1]]
-})
-display(results.round(4))
-results.to_csv("data/processed/bootstrap_results.csv", index=False)
+```{python}
+#| label: bootstrap-estimates
+#| output: asis
+print(f"The {B:,} resampled differences have a mean of {bootstrap_differences.mean():.3f} units, with an estimated bootstrap bias of {bootstrap_bias:+.4f} units relative to the observed difference. Their standard deviation, the bootstrap standard error, is {bootstrap_se:.6f} units. The 95% percentile interval runs from {lo:.3f} to {hi:.3f}, with a width of {hi-lo:.3f} units. {interval_statement} The difference in group means is substantially larger than its estimated sampling uncertainty.")
+report_table(['Quantity', 'Estimate'], [
+    ('Observed mean difference', f'{observed_difference:.6f}'),
+    ('Bootstrap mean', f'{bootstrap_differences.mean():.6f}'),
+    ('Estimated bootstrap bias', f'{bootstrap_bias:+.6f}'),
+    ('Bootstrap standard error', f'{bootstrap_se:.6f}'),
+    ('95% percentile CI: lower', f'{lo:.6f}'),
+    ('95% percentile CI: upper', f'{hi:.6f}')
+], 'Bootstrap estimates for the malignant-minus-benign mean radius difference.', 'tbl-bootstrap')
 ```
 
 ```{python}
 #| label: fig-bootstrap
-#| fig-cap: "Bootstrap sampling distribution of the mean radius difference."
-
-plt.figure(figsize=(7, 4.5))
-plt.hist(bootstrap_differences, bins=30, edgecolor="white")
-plt.axvline(observed_difference, color="red", label="Observed difference")
-plt.axvline(ci[0], color="black", linestyle="--", label="95% percentile limits")
-plt.axvline(ci[1], color="black", linestyle="--")
-plt.title("Bootstrap distribution of the mean radius difference")
-plt.xlabel("Malignant minus benign (recorded radius units)")
-plt.ylabel("Frequency")
-plt.legend()
-plt.tight_layout()
-plt.savefig("figures/bootstrap_distribution.png", dpi=300, bbox_inches="tight")
-plt.show()
+#| fig-cap: "Bootstrap distribution of the difference in mean radius, with the observed difference (solid line) and the 95% percentile limits (dashed lines)."
+#| fig-width: 6.3
+#| fig-height: 3.8
+fig, ax = plt.subplots(figsize=(6.3, 3.8))
+ax.hist(bootstrap_differences, bins=35, color=COLORS['Benign'], edgecolor='white', linewidth=0.4)
+ax.axvline(observed_difference, color='#222222', linewidth=1.5, label='Observed difference')
+ax.axvline(lo, color=COLORS['Malignant'], linestyle='--', linewidth=1.6, label='95% percentile limits')
+ax.axvline(hi, color=COLORS['Malignant'], linestyle='--', linewidth=1.6)
+ax.set(title='Bootstrap distribution of the mean difference',
+       xlabel='Malignant minus benign (recorded units)', ylabel='Number of resamples')
+ax.legend(frameon=True)
+save_figure(fig, 'bootstrap_distribution.png')
 ```
 
-The distribution in @fig-bootstrap approximates sampling variation around the observed difference. The dashed lines mark the percentile limits.
+The distribution in @fig-bootstrap is centred close to the observed statistic. Its spread reflects variation in the estimate under repeated within-group resampling, rather than the much larger variation in individual sample radii. The percentile interval uses the empirical tails directly instead of assuming a symmetric interval around the point estimate.
 
-### 5.1 Estimated difference and uncertainty
+## 3.5 Checks on the method 
 
-The point and interval in @fig-difference communicate the estimated effect and uncertainty on a common scale. The dashed vertical reference denotes no difference.
+### 3.5.1 Analytical benchmark {#sec-analytical-benchmark}
+
+```{python}
+#| label: analytical-benchmark
+#| output: asis
+report_table(['Method', 'Standard error'], [(row['Method'], f"{row['Standard error']:.6f}") for _, row in se_comparison.iterrows()],
+             'Analytical and bootstrap estimates of the standard error.', 'tbl-se')
+print(f"\nThe analytical standard error is {analytic_se:.6f}, compared with a bootstrap standard error of {bootstrap_se:.6f}. Their absolute difference is {abs(bootstrap_se-analytic_se):.6f} units, approximately {100*abs(bootstrap_se-analytic_se)/analytic_se:.2f}% of the analytical value. The close agreement supports the numerical implementation, although it cannot establish the validity of the independence and sampling assumptions.")
+```
+
+### 3.5.2 Stability across replicate counts 
+
+```{python}
+#| label: bootstrap-stability-summary
+#| output: asis
+report_table(['Replicates', 'Bootstrap SE', 'Lower CI', 'Upper CI', 'Width'], [
+    (f"{int(row['Replicates']):,}", f"{row['bootstrap_se']:.4f}", f"{row['lower_ci']:.4f}",
+     f"{row['upper_ci']:.4f}", f"{row['CI width']:.4f}") for _, row in stability_table.iterrows()
+], 'Sensitivity of bootstrap estimates to the number of resamples.', 'tbl-stability')
+print(f"\nBetween 5,000 and {B:,} replicates the bootstrap standard error changes by {abs(stability_table.iloc[-1]['bootstrap_se']-stability_table.iloc[-2]['bootstrap_se']):.4f} units, and the confidence interval width changes by {abs(stability_table.iloc[-1]['CI width']-stability_table.iloc[-2]['CI width']):.4f} units. These changes are small relative to the estimated group difference. @fig-stability shows the numerical behaviour as the replicate count increases. Stability is not necessarily monotone, because each additional prefix contains random draws. The check supports the choice of {B:,} replicates for this analysis, but does not demonstrate exact coverage or stability across independent random seeds.")
+```
+
+```{python}
+#| label: fig-stability
+#| fig-cap: "Bootstrap standard-error estimates at increasing replicate counts; the dashed line is the analytical standard-error benchmark."
+#| fig-width: 6.3
+#| fig-height: 3.5
+fig, ax = plt.subplots(figsize=(6.3, 3.5))
+ax.plot(stability_table['Replicates'], stability_table['bootstrap_se'],
+        color=COLORS['Benign'], marker='o', label='Bootstrap SE')
+ax.axhline(analytic_se, color='#444444', linestyle='--', label='Analytical SE')
+ax.set_xscale('log')
+ax.set_xticks(stability_table['Replicates'], labels=[f'{n:,}' for n in stability_table['Replicates']])
+ax.set(title='Stability of the bootstrap standard error', xlabel='Number of replicates (log scale)',
+       ylabel='Standard error (recorded units)')
+ax.legend(frameon=True)
+save_figure(fig, 'bootstrap_stability.png')
+```
+
+## 3.5.2 Summary of Results
+
+ @fig-difference summarizes the primary result on a scale that includes zero, the reference value for no difference. The point is the observed mean difference, and the horizontal interval describes its bootstrap uncertainty. Unlike a bar chart of the two means, it directly displays the quantity that the research question asks about.
+
 ```{python}
 #| label: fig-difference
-#| fig-cap: "Observed mean difference and 95% bootstrap percentile confidence interval."
-
-fig, ax = plt.subplots(figsize=(8.4, 3.4))
-
-ax.axvline(0, color="gray", linestyle="--", linewidth=1.2)
-ax.hlines(0, ci[0], ci[1], linewidth=4, color="brown")
-ax.scatter(observed_difference, 0, s=90, color="brown", zorder=3)
-ax.vlines(ci, -0.045, 0.045, color="brown", linewidth=2)
-ax.text(observed_difference, 0.15, f"{observed_difference:.2f}",
-        ha="center", fontweight="bold", fontsize=12)
-ax.text(observed_difference, -0.18, f"95% CI: {ci[0]:.2f} to {ci[1]:.2f}",
-        ha="center", fontsize=10)
-ax.set_xlim(min(0, ci[0]) - 0.45, max(ci[1], 0) + 0.8)
-ax.set_ylim(-0.35, 0.35)
+#| fig-cap: "Estimated mean radius difference (malignant minus benign) with a 95% bootstrap percentile confidence interval. The vertical dashed line marks no difference."
+#| fig-width: 6.3
+#| fig-height: 2.7
+fig, ax = plt.subplots(figsize=(6.3, 2.7))
+ax.axvline(0, color='#777777', linestyle='--', linewidth=1.2)
+ax.hlines(0, lo, hi, color=COLORS['Malignant'], linewidth=3)
+ax.vlines([lo, hi], -0.045, 0.045, color=COLORS['Malignant'], linewidth=1.5)
+ax.scatter(observed_difference, 0, s=60, color=COLORS['Malignant'], zorder=3)
+ax.text(observed_difference, 0.11, f'{observed_difference:.3f}', ha='center', fontweight='bold')
+ax.text(observed_difference, -0.12, f'95% CI: {lo:.3f} to {hi:.3f}', ha='center', fontsize=9)
+ax.set_xlim(min(0, lo)-0.5, max(0, hi)+0.8)
+ax.set_ylim(-0.23, 0.24)
 ax.set_yticks([])
-ax.set_xlabel("Mean radius difference: malignant − benign (recorded units)")
-ax.set_title("Estimated mean nucleus radius difference",
-             loc="left", fontweight="bold", pad=14)
-for spine in ["top", "right", "left"]:
-    ax.spines[spine].set_visible(False)
-fig.text(0.13, 0.03, f"WDBC | n = {len(malignant)} malignant, {len(benign)} benign | {B:,} bootstrap replicates",
-         fontsize=9, color="#444444")
+ax.set_xlabel('Mean radius difference (recorded units)')
+ax.set_title('Malignant samples have larger mean radii' if lo > 0 else 'Estimated mean radius difference', fontweight='bold')
+ax.spines['left'].set_visible(False)
+ax.grid(axis='y', visible=False)
+fig.text(0.12, 0.018, f'WDBC | {n_m} malignant, {n_b} benign | {B:,} bootstrap replicates', fontsize=8, color='#444444')
 fig.tight_layout(rect=(0, 0.12, 1, 1))
-fig.savefig("figures/mean_difference_ci.png", dpi=300, bbox_inches="tight")
+fig.savefig(FIGURES / 'mean_difference_ci.png', bbox_inches='tight')
 plt.show()
+plt.close(fig)
 ```
+
+# 4. Discussion 
+
+## 4.1 Main finding 
 
 ```{python}
-display(Markdown(
-    f"As shown in @fig-difference, the estimated difference in mean nucleus "
-    f"radius between malignant and benign samples is **{observed_difference:.3f}** units, "
-    f"with a 95% bootstrap confidence interval ranging from "
-    f"**{ci[0]:.3f}** to **{ci[1]:.3f}** units. "
-    + ("The entire confidence interval lies to the right of the dashed vertical "
-       "line, which represents no difference between the two groups. "
-       "Since the interval does not include zero, the results provide evidence "
-       "that malignant samples have a larger mean nucleus radius than benign samples. "
-       if ci[0] > 0 else
-       "The confidence interval does not provide sufficient evidence of a "
-       "strictly positive difference between the two groups. ")
-    + f"The bootstrap standard error of **{bootstrap_se:.3f}** units provides "
-      "a measure of the uncertainty associated with the estimated difference. "
-    + ("Overall, the bootstrap results support the pattern observed in the "
-       "earlier boxplot while providing a numerical measure of uncertainty. "
-       if ci[0] > 0 else
-       "Overall, the bootstrap results help quantify the uncertainty "
-       "associated with the observed difference. ")
-    + "However, these findings describe an association and should not be "
-      "interpreted as evidence of causation."
-))
+#| label: discussion-main
+#| output: asis
+print(f"The comparison provides a direct answer to the research question. The malignant group has an observed mean nucleus radius {observed_difference:.3f} units higher than the benign group, equivalent to {relative_difference:.1f}% of the benign sample mean. The 95% bootstrap percentile confidence interval is ({lo:.3f}, {hi:.3f}). {interval_statement} The exploratory distributions show the same pattern, and the analytical benchmark corroborates the estimated standard error.")
 ```
 
+These results are consistent with an association between nuclear size and the recorded diagnosis of a breast mass. They are not evidence that an increase in radius causes malignancy. The measurements and recorded diagnoses arise from a clinical diagnostic process, and the relationship may in part reflect the morphological characteristics used to establish a diagnosis.
 
-# 6. Reproducibility and communication
+## 4.2 Magnitude of the difference {#sec-magnitude-of-the-difference}
 
-## Discussion and conclusion
+```{python}
+#| label: discussion-magnitude
+#| output: asis
+print(f"The difference of {observed_difference:.3f} recorded units is about {relative_difference:.1f}% of the benign mean. That is a substantial descriptive separation relative to the mean scale. However, within-group variation remains important: the malignant sample SD is {sd_m:.3f} and the benign sample SD is {sd_b:.3f}. The two distributions overlap, so a clear difference in group averages must not be confused with accurate individual classification. The analysis does not establish a clinically meaningful threshold or quantify diagnostic sensitivity or specificity.")
+```
 
-The exploratory analysis and bootstrap results show that malignant breast mass samples generally have larger mean nucleus radii and greater variability than benign samples. The estimated difference in mean radius is approximately 5.32 units, with a 95% bootstrap confidence interval of (4.86, 5.79). Since the confidence interval does not contain zero, the results provide evidence of a difference in average nucleus radius between the two diagnostic groups.
+# 5. Limitations of the Study
 
-The findings are consistent with the patterns observed in the visualizations and suggest that mean nucleus radius is an important characteristic associated with breast mass diagnosis. The bootstrap method further strengthens the analysis by providing a measure of uncertainty around the estimated difference.
+This study has several limitations that should be considered when interpreting the findings. First, the observational nature of the study establishes an association between breast mass diagnosis and nuclear radius rather than a causal relationship. The use of a historical clinical dataset with an unknown sampling process limits the generalizability of the findings, while the absence of patient identifiers makes it difficult to verify the independence of observations. Additionally, nuclear characteristics may have influenced the recorded diagnosis, limiting the ability to establish the independent predictive contribution of radius. The analysis does not adjust for other clinical and morphological characteristics, and texture is examined only descriptively. The physical measurement units of nuclear radius are also unspecified in the original documentation. Furthermore, the bootstrap percentile confidence interval is based on a finite number of resamples and does not guarantee exact nominal coverage, while the stability assessment relies on a single nested sequence rather than independent repetitions across different random seeds. Finally, the study does not evaluate diagnostic performance measures such as classification accuracy, sensitivity, specificity, or clinically meaningful thresholds. Consequently, the findings should be interpreted within the scope of statistical association rather than clinical screening, diagnosis, or treatment decisions.
 
-## Reproducing this analysis
 
-Run the cleaning notebook from a fresh kernel, then render `reports/project.qmd` from the project root. The report computes its tables and figures from the processed CSV; the random seed and number of replicates are recorded in code. Dependencies and the data access procedure are documented in `README.md` and `requirements.txt`.
 
-## References
+# 6. Conclusion 
 
-- Wolberg, W., Street, N., & Mangasarian, O. Breast Cancer Wisconsin (Diagnostic). UCI Machine Learning Repository. <https://doi.org/10.24432/C5DW2B>.
-- STA 556 course notes: [Exploratory data analysis](https://benjaminmlucas.github.io/STA556/eda-visualization/), [Modular programming](https://benjaminmlucas.github.io/STA556/modular-programming/), [Reproducibility and reporting](https://benjaminmlucas.github.io/STA556/reproducibility/), and [Bootstrap and permutation methods](https://benjaminmlucas.github.io/STA556/resampling-methods/).
-- World Health Organization. <https://www.who.int/news-room/fact-sheets/detail/breast-cancer>
+```{python}
+#| label: conclusion-text
+#| output: asis
+print(f"This project demonstrates a reproducible workflow for estimating a difference between two group means using modular Python functions, exploratory visualization and nonparametric bootstrap resampling. The observed mean nucleus radius differs by {observed_difference:.3f} recorded units between malignant and benign breast mass samples (95% bootstrap percentile CI: {lo:.3f} to {hi:.3f}). The bootstrap and analytical standard errors are {bootstrap_se:.3f} and {analytic_se:.3f} units, respectively. {interval_statement} The findings quantify the magnitude and uncertainty of the association within the available data. Broader clinical interpretation requires independent evidence and a better documented sampling design.")
+```
+
+# References 
+
+- Wolberg, W., Street, N., and Mangasarian, O. *Breast Cancer Wisconsin (Diagnostic).* UCI Machine Learning Repository. <https://doi.org/10.24432/C5DW2B>.
+- Scikit-learn. *load_breast_cancer: Wisconsin diagnostic breast cancer dataset.* [Dataset documentation](https://scikit-learn.org/stable/modules/generated/sklearn.datasets.load_breast_cancer.html).
+- STA 556 course materials. [Exploratory data analysis](https://benjaminmlucas.github.io/STA556/eda-visualization/), [Modular programming](https://benjaminmlucas.github.io/STA556/modular-programming/), [Reproducibility and reporting](https://benjaminmlucas.github.io/STA556/reproducibility/), and [Bootstrap and permutation methods](https://benjaminmlucas.github.io/STA556/resampling-methods/).
+- World Health Organization. *Breast cancer.* [Fact sheet](https://www.who.int/news-room/fact-sheets/detail/breast-cancer).

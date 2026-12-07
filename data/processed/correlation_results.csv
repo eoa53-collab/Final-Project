@@ -1,0 +1,4 @@
+Group,Complete pairs,Pearson r
+Overall,569,0.32378189092773313
+Benign,357,-0.0371498387041368
+Malignant,212,0.10651641561129783

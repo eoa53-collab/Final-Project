@@ -1,0 +1,9 @@
+{
+    "processed_sha256": "1fead6c0c5db361f588e797edf93ab9cf17fa81cf0804454ae224e44bf85e9ba",
+    "n_boot": 10000,
+    "seed": 556,
+    "plot_seed": 557,
+    "bootstrap_mean": 5.3177480932456005,
+    "bootstrap_bias": 0.0014417140901636927,
+    "relative_difference": 43.76813039288693
+}
