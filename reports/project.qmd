@@ -508,23 +508,53 @@ plt.close(fig)
 
 # 4. Discussion 
 
-## 4.1 Main finding 
+## 4.1 Main finding {#sec-main-finding}
 
 ```{python}
 #| label: discussion-main
+#| echo: false
 #| output: asis
-print(f"The comparison provides a direct answer to the research question. The malignant group has an observed mean nucleus radius {observed_difference:.3f} units higher than the benign group, equivalent to {relative_difference:.1f}% of the benign sample mean. The 95% bootstrap percentile confidence interval is ({lo:.3f}, {hi:.3f}). {interval_statement} The exploratory distributions show the same pattern, and the analytical benchmark corroborates the estimated standard error.")
+
+print(
+    f"The analysis addresses the research question by estimating "
+    f"the difference in mean cell-nucleus radius between malignant "
+    f"and benign breast mass samples. The observed mean radius "
+    f"of the malignant group is {observed_difference:.3f} recorded "
+    f"units greater than that of the benign group. "
+    f"The corresponding 95% percentile bootstrap confidence "
+    f"interval is ({lo:.3f}, {hi:.3f}). "
+    f"{interval_statement} "
+    f"The exploratory visualizations support this finding, "
+    f"while the analytical benchmark provides an additional "
+    f"check on the bootstrap estimate of the standard error."
+)
 ```
 
-These results are consistent with an association between nuclear size and the recorded diagnosis of a breast mass. They are not evidence that an increase in radius causes malignancy. The measurements and recorded diagnoses arise from a clinical diagnostic process, and the relationship may in part reflect the morphological characteristics used to establish a diagnosis.
+These findings indicate an association between cell-nucleus radius and the recorded diagnosis of a breast mass. However, this association should not be interpreted as evidence of a causal relationship. The measurements and diagnoses were obtained through a clinical diagnostic process, and the observed difference may partly reflect the morphological characteristics considered when establishinga diagnosis.
 
 ## 4.2 Magnitude of the difference {#sec-magnitude-of-the-difference}
 
 ```{python}
 #| label: discussion-magnitude
+#| echo: false
 #| output: asis
-print(f"The difference of {observed_difference:.3f} recorded units is about {relative_difference:.1f}% of the benign mean. That is a substantial descriptive separation relative to the mean scale. However, within-group variation remains important: the malignant sample SD is {sd_m:.3f} and the benign sample SD is {sd_b:.3f}. The two distributions overlap, so a clear difference in group averages must not be confused with accurate individual classification. The analysis does not establish a clinically meaningful threshold or quantify diagnostic sensitivity or specificity.")
+
+print(
+    f"Relative to the benign sample mean, the observed difference "
+    f"represents an increase of approximately "
+    f"{relative_difference:.1f}%. "
+    f"This indicates a substantial descriptive difference "
+    f"between the two diagnosis groups. "
+    f"Nevertheless, considerable variability exists within "
+    f"each group, with sample standard deviations of "
+    f"{sd_m:.3f} and {sd_b:.3f} recorded units for the malignant "
+    f"and benign groups, respectively."
+)
 ```
+
+Although the group means differ, the exploratory distributions indicate some overlap between malignant and benign samples. Also, a difference in group means does not necessarily imply that individual observations can be classified accurately using cell-nucleus radius alone.
+
+Furthermore, statistical evidence of a difference does not automatically establish clinical significance. This analysis does not determine a clinically meaningful diagnostic threshold or evaluate classification performance measures such as sensitivity and specificity. Therefore, the findings should be interpreted as a comparison of group-level characteristics rather than an evaluation of diagnostic accuracy.
 
 # 5. Limitations of the Study
 

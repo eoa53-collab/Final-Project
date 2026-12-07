@@ -2358,7 +2358,7 @@ window.Quarto = {
   </ul></li>
   <li><a href="#discussion" id="toc-discussion" class="nav-link" data-scroll-target="#discussion">4. Discussion</a>
   <ul class="collapse">
-  <li><a href="#main-finding" id="toc-main-finding" class="nav-link" data-scroll-target="#main-finding">4.1 Main finding</a></li>
+  <li><a href="#sec-main-finding" id="toc-sec-main-finding" class="nav-link" data-scroll-target="#sec-main-finding">4.1 Main finding</a></li>
   <li><a href="#sec-magnitude-of-the-difference" id="toc-sec-magnitude-of-the-difference" class="nav-link" data-scroll-target="#sec-magnitude-of-the-difference">4.2 Magnitude of the difference</a></li>
   </ul></li>
   <li><a href="#limitations-of-the-study" id="toc-limitations-of-the-study" class="nav-link" data-scroll-target="#limitations-of-the-study">5. Limitations of the Study</a></li>
@@ -3092,18 +3092,20 @@ Figure 5: Estimated mean radius difference (malignant minus benign) with a 95% 
 </section>
 <section id="discussion" class="level1">
 <h1>4. Discussion</h1>
-<section id="main-finding" class="level2">
-<h2 class="anchored" data-anchor-id="main-finding">4.1 Main finding</h2>
+<section id="sec-main-finding" class="level2">
+<h2 class="anchored" data-anchor-id="sec-main-finding">4.1 Main finding</h2>
 <div id="discussion-main" class="cell" data-execution_count="19">
-<p>The comparison provides a direct answer to the research question. The malignant group has an observed mean nucleus radius 5.316 units higher than the benign group, equivalent to 43.8% of the benign sample mean. The 95% bootstrap percentile confidence interval is (4.856, 5.789). The interval lies entirely above zero, supporting a positive difference under the sampling assumptions. The exploratory distributions show the same pattern, and the analytical benchmark corroborates the estimated standard error.</p>
+<p>The analysis addresses the research question by estimating the difference in mean cell-nucleus radius between malignant and benign breast mass samples. The observed mean radius of the malignant group is 5.316 recorded units greater than that of the benign group. The corresponding 95% percentile bootstrap confidence interval is (4.856, 5.789). The interval lies entirely above zero, supporting a positive difference under the sampling assumptions. The exploratory visualizations support this finding, while the analytical benchmark provides an additional check on the bootstrap estimate of the standard error.</p>
 </div>
-<p>These results are consistent with an association between nuclear size and the recorded diagnosis of a breast mass. They are not evidence that an increase in radius causes malignancy. The measurements and recorded diagnoses arise from a clinical diagnostic process, and the relationship may in part reflect the morphological characteristics used to establish a diagnosis.</p>
+<p>These findings indicate an association between cell-nucleus radius and the recorded diagnosis of a breast mass. However, this association should not be interpreted as evidence of a causal relationship. The measurements and diagnoses were obtained through a clinical diagnostic process, and the observed difference may partly reflect the morphological characteristics considered when establishinga diagnosis.</p>
 </section>
 <section id="sec-magnitude-of-the-difference" class="level2">
 <h2 class="anchored" data-anchor-id="sec-magnitude-of-the-difference">4.2 Magnitude of the difference</h2>
 <div id="discussion-magnitude" class="cell" data-execution_count="20">
-<p>The difference of 5.316 recorded units is about 43.8% of the benign mean. That is a substantial descriptive separation relative to the mean scale. However, within-group variation remains important: the malignant sample SD is 3.204 and the benign sample SD is 1.781. The two distributions overlap, so a clear difference in group averages must not be confused with accurate individual classification. The analysis does not establish a clinically meaningful threshold or quantify diagnostic sensitivity or specificity.</p>
+<p>Relative to the benign sample mean, the observed difference represents an increase of approximately 43.8%. This indicates a substantial descriptive difference between the two diagnosis groups. Nevertheless, considerable variability exists within each group, with sample standard deviations of 3.204 and 1.781 recorded units for the malignant and benign groups, respectively.</p>
 </div>
+<p>Although the group means differ, the exploratory distributions indicate some overlap between malignant and benign samples. Also, a difference in group means does not necessarily imply that individual observations can be classified accurately using cell-nucleus radius alone.</p>
+<p>Furthermore, statistical evidence of a difference does not automatically establish clinical significance. This analysis does not determine a clinically meaningful diagnostic threshold or evaluate classification performance measures such as sensitivity and specificity. Therefore, the findings should be interpreted as a comparison of group-level characteristics rather than an evaluation of diagnostic accuracy.</p>
 </section>
 </section>
 <section id="limitations-of-the-study" class="level1">

@@ -1,107 +1,315 @@
 # STA 556 Final Project — Breast Cancer Diagnostic Measurements
 
-**Author:** Elliot Owusu Addo
+**Author:** Elliot Owusu Addo  
 
-**Research question:** How much does the mean cell-nucleus radius differ between malignant and benign breast mass samples, and what uncertainty is associated with that difference?
+## 1. Project overview
 
-## Data and provenance
+### Research question
 
-- [Kaggle: Breast Cancer Wisconsin (Diagnostic)](https://www.kaggle.com/datasets/uciml/breast-cancer-wisconsin-data)
-- Original: Wolberg, W., Street, N., & Mangasarian, O. UCI Machine Learning Repository. https://doi.org/10.24432/C5DW2B
-- Included source: unchanged `breast_cancer.csv` from scikit-learn, renamed `data/raw/wdbc_sklearn.csv`. This is a documented UCI copy, not a Kaggle API download. The first line contains metadata, target 0 represents malignant samples, and target 1 represents benign samples. Original identifiers are not included.
-- SHA-256: `fed3eb72d0575ef6192293f5093c6e801b1476b577d0386bf4455504522172ed`.
-- Source documentation: https://scikit-learn.org/stable/modules/generated/sklearn.datasets.load_breast_cancer.html
-- The cleaning notebook uses `data/raw/data.csv` if present; otherwise, it uses the included scikit-learn dataset. The actual data source, file checksum, validation checks and cleaning results are recorded in `data/processed/cleaning_audit.json`. Raw data are never overwritten.
+How much does the mean cell-nucleus radius differ between malignant and benign breast mass samples, and what uncertainty is associated with that difference?
 
-## 1. Set up the environment
+The objective of this project is to investigate differences in mean cell-nucleus radius between malignant and benign breast mass samples using descriptive statistics, exploratory data visualization and bootstrap resampling.
 
-Install the required Python dependencies from the repository root:
+### Unit of observation
+
+Each observation represents an individual breast mass sample described by measurements computed from a digitized image of a fine needle aspirate (FNA).
+
+The included dataset contains 569 observations, consisting of 357 benign samples and 212 malignant samples.
+
+### Important variables
+
+| Variable | Description | Type |
+|---|---|---|
+| `diagnosis` | Classification of a breast mass as malignant or benign | Categorical |
+| `radius_mean` | Mean distance from the center of a cell nucleus to points on its perimeter | Numerical |
+| `texture_mean` | Mean of the standard deviation of grayscale values | Numerical |
+
+The primary response variable is `radius_mean`, while `diagnosis` defines the two comparison groups. The variable `texture_mean` is included in the exploratory analysis to examine its relationship with cell-nucleus radius.
+
+## 2. Data source and provenance
+
+The data used in this project originate from the Breast Cancer Wisconsin (Diagnostic) dataset.
+
+- **Kaggle:** [Breast Cancer Wisconsin (Diagnostic) Dataset](https://www.kaggle.com/datasets/uciml/breast-cancer-wisconsin-data)
+- **Original source:** Wolberg, W., Street, N., & Mangasarian, O. UCI Machine Learning Repository. https://doi.org/10.24432/C5DW2B
+- **Scikit-learn documentation:** https://scikit-learn.org/stable/modules/generated/sklearn.datasets.load_breast_cancer.html
+
+### Included dataset
+
+The repository includes an unchanged copy of `breast_cancer.csv` from scikit-learn, renamed:
+
+```text
+data/raw/wdbc_sklearn.csv
+```
+
+This file is a documented copy of the original UCI dataset rather than a direct Kaggle API download.
+
+The first line contains dataset metadata, and the target variable is encoded as follows:
+
+- `0` represents malignant samples.
+- `1` represents benign samples.
+
+The original patient identifiers are not included in the scikit-learn version.
+
+The SHA-256 checksum of the included raw dataset is:
+
+```text
+fed3eb72d0575ef6192293f5093c6e801b1476b577d0386bf4455504522172ed
+```
+
+To verify the integrity of the included dataset, run the following command from the repository root:
+
+```bash
+sha256sum data/raw/wdbc_sklearn.csv
+```
+
+The resulting checksum should match the value documented above.
+
+The cleaning notebook prioritizes `data/raw/data.csv` when a Kaggle dataset is available. Otherwise, it uses the included scikit-learn dataset.
+
+The actual data source, file checksum, cleaning operations and validation results are recorded in:
+
+```text
+data/processed/cleaning_audit.json
+```
+
+Raw data are preserved without modification, and all transformations are performed programmatically.
+
+## 3. Set up the computational environment
+
+All terminal commands in this README should be executed from the repository root.
+
+Clone the repository:
+
+```bash
+git clone https://github.com/eoa53-collab/Final-Project.git
+
+cd Final-Project
+```
+
+### Install Python dependencies
+
+Install the required Python packages:
 
 ```bash
 python -m pip install -r requirements.txt
 ```
 
-Install the Quarto CLI separately using https://quarto.org/docs/get-started/ (the Python `quarto` package is not required). Verify the installation:
+Check the Python version and verify that the installed packages have compatible dependencies:
+
+```bash
+python --version
+
+python -m pip check
+```
+
+The principal Python packages required for this project are:
+
+- NumPy
+- pandas
+- Matplotlib
+- Seaborn
+- Jupyter
+- nbconvert
+- ipykernel
+
+### Install Quarto
+
+The Quarto command-line interface (CLI) must be installed separately using the official installation instructions:
+
+https://quarto.org/docs/get-started/
+
+The Python `quarto` package is not required and should not be included in `requirements.txt`.
+
+Verify the Quarto installation and its Jupyter configuration:
 
 ```bash
 quarto --version
+
 quarto check jupyter
 ```
 
-PDF rendering requires a LaTeX distribution. If LaTeX is not already installed, install TinyTeX using:
+PDF rendering requires a compatible LaTeX distribution. If LaTeX is not already installed, TinyTeX can be installed using:
 
 ```bash
 quarto install tinytex
 ```
 
-## 2. Optional: use Kaggle directly
+TinyTeX is not required when generating only the HTML report.
 
-With the Kaggle CLI installed and authenticated, run the following commands from the repository root:
+## 4. Optional: Retrieve the dataset using Kaggle
+
+The included scikit-learn dataset allows the project to be reproduced without requiring a Kaggle account or API credentials.
+
+Alternatively, the dataset can be obtained directly from Kaggle.
+
+Install the Kaggle CLI:
 
 ```bash
 python -m pip install kaggle
-kaggle datasets download -d uciml/breast-cancer-wisconsin-data -p data/raw --unzip
 ```
 
-Alternatively, download `data.csv` manually and place it in `data/raw/`. The cleaning notebook automatically prioritizes this file over the included scikit-learn dataset.
-
-Never commit Kaggle credentials to the repository. Check the dataset's licensing requirements before redistributing raw data.
-
-## 3. Run data cleaning (Jupyter)
-
-Open `notebooks/cleaning.ipynb`, restart the kernel and run all cells, or execute the notebook from the repository root:
+After configuring Kaggle authentication, download the dataset:
 
 ```bash
-jupyter nbconvert --to notebook --execute --inplace notebooks/cleaning.ipynb
+kaggle datasets download \
+    -d uciml/breast-cancer-wisconsin-data \
+    -p data/raw \
+    --unzip
 ```
 
-This notebook performs data cleaning, preprocessing and validation and generates the following files:
+Alternatively, download `data.csv` manually and place it in:
 
-- `data/processed/analysis_data.csv`: cleaned dataset used for statistical analysis.
-- `data/processed/cleaning_audit.json`: documentation of the data source, file checksum, cleaning operations and validation results.
+```text
+data/raw/
+```
 
-The cleaning notebook does not perform the final statistical analysis or bootstrap procedure. Reusable data-cleaning functions are maintained in `src/cleaning.py`.
+The cleaning notebook automatically prioritizes this file over the included scikit-learn dataset.
 
-## 4. Run statistical analysis (Jupyter)
+The selected source and its checksum are recorded in the cleaning audit. When an alternative dataset is used, the numerical results should be regenerated and verified rather than assumed to match those obtained from the included dataset.
 
-After successfully completing the cleaning notebook, open `notebooks/analysis.ipynb`, restart the kernel and run all cells, or execute:
+Kaggle credentials, API tokens and passwords must not be committed to the repository. Dataset licensing requirements should also be considered before redistributing raw data.
+
+## 5. Data cleaning and validation
+
+The data-cleaning workflow is implemented in:
+
+```text
+notebooks/cleaning.ipynb
+```
+
+Open the notebook, restart the kernel and execute all cells, or run the following command from the repository root:
 
 ```bash
-jupyter nbconvert --to notebook --execute --inplace notebooks/analysis.ipynb
+jupyter nbconvert \
+    --to notebook \
+    --execute \
+    --inplace notebooks/cleaning.ipynb
 ```
 
-The analysis notebook reads the cleaned dataset and performs the descriptive and inferential statistical analyses required to address the research question. It generates summary statistics, visualizations, the observed difference in group means and the corresponding bootstrap confidence interval.
+The cleaning workflow includes:
 
-The bootstrap procedure uses 10,000 within-group resampling replicates and a random seed of 556 to ensure reproducibility.
+- Inspection of dataset dimensions, column names and data types.
+- Standardization of variable names and diagnosis labels.
+- Identification of missing values and duplicate observations.
+- Validation of important numerical and categorical variables.
+- Verification of data integrity.
+- Export of the processed dataset and cleaning audit.
 
-The analysis notebook contains statistical code, tables and figures only. Generated figures are saved in `figures/`, while numerical analysis outputs are saved in `data/processed/`. Reusable statistical and resampling functions are maintained in `src/analysis.py`.
+The included scikit-learn dataset contains no missing analysis values or duplicate rows requiring removal. All 569 observations are retained after cleaning.
 
-## 5. Render the final report (Quarto)
+Since the analysis uses a single rectangular dataset, no joins or reshaping operations are necessary to address the research question.
 
-After running both notebooks, render the final report from the repository root.
+The cleaning notebook generates the following files:
 
-For HTML output:
+| File | Description |
+|---|---|
+| `data/processed/analysis_data.csv` | Cleaned dataset used for statistical analysis |
+| `data/processed/cleaning_audit.json` | Documentation of the data source, checksum, cleaning operations and validation results |
+
+Reusable data-cleaning and validation functions are maintained in:
+
+```text
+src/cleaning.py
+```
+
+The cleaning notebook does not perform the final statistical analysis or bootstrap procedure.
+
+## 6. Statistical analysis and visualization
+
+After successfully completing the cleaning notebook, execute:
+
+```text
+notebooks/analysis.ipynb
+```
+
+The notebook can be executed from the repository root using:
+
+```bash
+jupyter nbconvert \
+    --to notebook \
+    --execute \
+    --inplace notebooks/analysis.ipynb
+```
+
+The analysis notebook reads the processed dataset and performs the statistical computations required to address the research question.
+
+### Exploratory data analysis
+
+The exploratory analysis includes descriptive statistics and visualizations comparing malignant and benign breast mass samples.
+
+The descriptive summaries include sample sizes, means, standard deviations, medians, minimums and maximums.
+
+The visualizations examine:
+
+- The distribution of mean cell-nucleus radius across diagnosis groups.
+- The relationship between mean cell-nucleus radius and texture.
+- The bootstrap distribution of the difference in means.
+- The estimated difference in means and its associated confidence interval.
+
+### Computational method: Bootstrap resampling
+
+A nonparametric two-sample bootstrap is used to estimate the uncertainty associated with the observed difference in mean cell-nucleus radius between malignant and benign samples.
+
+The statistic of interest is the mean radius of malignant samples minus the mean radius of benign samples.
+
+For each bootstrap replicate:
+
+1. Sample observations with replacement from the malignant group.
+2. Sample observations with replacement from the benign group.
+3. Preserve the original sample size of each group.
+4. Calculate the difference between the two bootstrap sample means.
+
+This procedure is repeated 10,000 times to approximate the sampling distribution of the difference in means.
+
+The bootstrap standard error is calculated from the standard deviation of the bootstrap replicates. A 95% percentile bootstrap confidence interval is constructed using the 2.5th and 97.5th percentiles of the bootstrap distribution.
+
+A random seed of `556` is used to support reproducibility.
+
+Reusable statistical and resampling functions are maintained in:
+
+```text
+src/analysis.py
+```
+
+Generated figures are saved in `figures/`, while numerical analysis outputs are saved in `data/processed/`.
+
+## 7. Render the final report using Quarto
+
+After successfully executing both notebooks, render the final report from the repository root.
+
+### HTML report
 
 ```bash
 quarto render reports/project.qmd --to html
 ```
 
-For PDF output:
+### PDF report
 
 ```bash
 quarto render reports/project.qmd --to pdf
 ```
 
-The Quarto document `reports/project.qmd` contains the research narrative, methodological descriptions, statistical interpretations, discussion and conclusions. It reads the previously generated analysis outputs and figures rather than repeating the statistical computations or bootstrap procedure.
+The Quarto document is located at:
 
-The rendered reports are saved as:
+```text
+reports/project.qmd
+```
 
-- `reports/project.html`
-- `reports/project.pdf`
+It contains the research question, methodological descriptions, statistical results, interpretations, discussion, limitations and conclusions.
 
-This separation ensures that data cleaning, statistical computation and report generation remain independent, transparent and reproducible.
+The report reads the previously generated numerical results and figures rather than independently repeating the statistical computations or bootstrap procedure.
 
-## 6. Run the complete project automatically
+The expected rendered report files are:
+
+```text
+reports/project.html
+reports/project.pdf
+```
+
+This separation of data cleaning, statistical computation and report generation makes the workflow easier to maintain, verify and reproduce.
+
+## 8. Execute the complete project automatically
 
 The repository includes `run_project.py` to automate the execution workflow.
 
@@ -111,78 +319,144 @@ To execute both Jupyter notebooks in the correct order without rendering the Qua
 python run_project.py --notebook
 ```
 
-To execute both notebooks and invoke Quarto if it is installed:
+To execute both notebooks and invoke Quarto when it is installed:
 
 ```bash
 python run_project.py
 ```
 
-The automated workflow ensures that data cleaning is completed before statistical analysis and that the analysis outputs are available before report rendering.
+The automated workflow executes data cleaning before statistical analysis and makes the generated outputs available for report rendering.
 
-## Main results
+## 9. Main results
 
-Based on the included dataset snapshot, the observed difference in mean cell-nucleus radius between malignant and benign breast mass samples is:
+Based on the included scikit-learn dataset, the descriptive results are:
+
+| Diagnosis | Sample size | Mean cell-nucleus radius |
+|---|---:|---:|
+| Benign | 357 | 12.147 |
+| Malignant | 212 | 17.463 |
+| Total | 569 | — |
+
+The bootstrap analysis produces the following results:
 
 | Statistic | Result |
 |---|---:|
 | Observed mean difference (malignant − benign) | 5.316 |
-| 95% bootstrap confidence interval | (4.856, 5.789) |
+| Bootstrap standard error | 0.240 |
+| Lower 95% confidence limit | 4.856 |
+| Upper 95% confidence limit | 5.789 |
 | Bootstrap replicates | 10,000 |
 | Random seed | 556 |
 | Confidence interval method | Percentile bootstrap |
 
-Malignant breast mass samples have a mean cell-nucleus radius approximately 5.316 recorded units greater than benign samples. The 95% bootstrap confidence interval excludes zero, providing statistical evidence of a difference in the population means under the sampling assumptions.
+### Interpretation
 
-The analysis establishes a statistical association between breast mass diagnosis and mean cell-nucleus radius. It does not establish causality and should not be interpreted as a standalone clinical diagnostic rule.
+The results indicate that malignant breast mass samples have a mean cell-nucleus radius approximately 5.316 recorded measurement units greater than that of benign samples.
 
-## Project structure
+The 95% bootstrap confidence interval ranges from approximately 4.856 to 5.789 units. Since the interval does not include zero, the results provide statistical evidence of a positive difference between the group means under the sampling and independence assumptions.
+
+These findings suggest an association between breast mass diagnosis and mean cell-nucleus radius. However, they do not establish causality or imply that cell-nucleus radius alone is sufficient for clinical diagnosis.
+
+
+## 10. Project structure
 
 ```text
-.
-├── _quarto.yml
+Final-Project/
 ├── README.md
+├── .gitignore
+├── _quarto.yml
 ├── requirements.txt
 ├── run_project.py
+│
 ├── notebooks/
 │   ├── cleaning.ipynb
 │   └── analysis.ipynb
+│
 ├── src/
 │   ├── __init__.py
 │   ├── cleaning.py
 │   └── analysis.py
+│
 ├── data/
 │   ├── raw/
 │   │   ├── wdbc_sklearn.csv
 │   │   └── data.csv (optional)
+│   │
 │   └── processed/
 │       ├── analysis_data.csv
 │       ├── cleaning_audit.json
 │       └── bootstrap_results.csv
+│
 ├── reports/
 │   ├── project.qmd
-│   ├── project.html (generated by Quarto)
-│   └── project.pdf (generated by Quarto)
+│   ├── project.html (generated)
+│   └── project.pdf (generated)
+│
 └── figures/
 ```
 
-## Reproducibility
+The `notebooks/` directory contains the computational workflow, while `src/` contains reusable Python functions. Raw and processed datasets are stored separately, and generated figures and research reports are maintained in their respective directories.
 
-The project follows a sequential and reproducible workflow:
+## 12. Reproducibility
+
+The project follows a sequential computational workflow:
 
 ```text
 Raw data
     ↓
-Data cleaning and validation
+Data inspection, cleaning and validation
     ↓
 Processed dataset and cleaning audit
     ↓
-Statistical analysis and bootstrap resampling
+Descriptive statistics and exploratory analysis
+    ↓
+Bootstrap resampling
     ↓
 Saved numerical results and figures
     ↓
 Quarto report rendering
 ```
 
-All statistical computations are performed in the Jupyter notebooks, while Quarto is used exclusively for presenting the research methodology, results, interpretations and conclusions.
+Reproducibility is supported through:
 
-Whenever the raw dataset or statistical analysis code changes, rerun both notebooks in the specified order before rendering the final report. The documented dependencies, data provenance records and fixed random seed support computational reproducibility.
+- Relative file paths.
+- Preservation of raw data.
+- Documented data sources and provenance.
+- Data integrity checks using SHA-256 checksums.
+- Explicit data validation.
+- Reusable Python functions.
+- Documented computational dependencies.
+- Fixed random-number seed.
+- Separation of data cleaning, statistical analysis and reporting.
+- Automated project execution.
+- Git and GitHub version control.
+
+Whenever the raw dataset, cleaning procedures or statistical analysis code changes, both notebooks should be rerun in the specified order before rendering the final report.
+
+### Reproducibility verification
+
+To verify the complete workflow from the repository root, execute:
+
+```bash
+python -m pip install -r requirements.txt
+
+python -m pip check
+
+python run_project.py --notebook
+
+quarto check jupyter
+
+quarto render reports/project.qmd --to html
+```
+
+For the included scikit-learn dataset, verify that:
+
+- The raw dataset checksum matches the documented checksum.
+- The cleaning procedure retains 569 observations.
+- All required data-validation checks pass.
+- The observed difference in means is approximately 5.316.
+- The bootstrap confidence interval is approximately (4.856, 5.789).
+- The numerical outputs and figures are generated successfully.
+- The final HTML report renders without errors.
+
+Exact numerical agreement is expected when the same data snapshot, computational settings and compatible software versions are used.
