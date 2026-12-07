@@ -3,3 +3,7 @@ project:
   execute-dir: project
   render:
     - reports/project.qmd
+
+execute:
+  freeze: false
+  cache: false
